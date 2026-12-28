@@ -1575,13 +1575,19 @@ internal static class Program
 
     private static BitmapSource CreateTextImage(string text)
     {
-        using var bitmap = new Drawing.Bitmap(900, 220, DrawingImaging.PixelFormat.Format32bppArgb);
+        const int margin = 30;
+        using var font = new Drawing.Font("Arial", 58, Drawing.FontStyle.Bold, Drawing.GraphicsUnit.Pixel);
+        using var sample = new Drawing.Bitmap(1, 1);
+        using var measure = Drawing.Graphics.FromImage(sample);
+        measure.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        // Keep the last glyph intact even when the runner uses different font metrics.
+        int width = (int)Math.Ceiling(measure.MeasureString(text, font).Width) + 2 * margin;
+        using var bitmap = new Drawing.Bitmap(width, 220, DrawingImaging.PixelFormat.Format32bppArgb);
         using (var graphics = Drawing.Graphics.FromImage(bitmap))
         {
             graphics.Clear(Drawing.Color.White);
             graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using var font = new Drawing.Font("Arial", 58, Drawing.FontStyle.Bold, Drawing.GraphicsUnit.Pixel);
-            graphics.DrawString(text, font, Drawing.Brushes.Black, new Drawing.PointF(30, 65));
+            graphics.DrawString(text, font, Drawing.Brushes.Black, new Drawing.PointF(margin, 65));
         }
         using var stream = new MemoryStream();
         bitmap.Save(stream, DrawingImaging.ImageFormat.Png);
