@@ -247,9 +247,10 @@ internal static class WorkspaceUiSmoke
     }
     private static void Render(MainWindow window, string name, Size size, double scale = 1)
     {
+        // Layout assertions must use the requested size even when CI doesn't save screenshots.
+        Layout(window, size);
         var output = Environment.GetEnvironmentVariable("SNAPANCHOR_UI_RENDER_ROOT");
         if (string.IsNullOrWhiteSpace(output)) return;
-        Layout(window, size);
         var image = new RenderTargetBitmap((int)(size.Width * scale), (int)(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         image.Render((Visual)window.Content); image.Freeze();
         CaptureUsabilitySmoke.RequireRendered(image);
