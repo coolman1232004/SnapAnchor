@@ -58,11 +58,32 @@ public partial class RecognitionControl : UserControl
     private Point _start;
     private System.Windows.Shapes.Rectangle? _drag;
 
+    private int _chosen = -1;
+    private bool _resizing;
+    private readonly List<Int32Rect[]> _undoMasks = [];
+
+    private void SaveMasks()
+    {
+        if (_undoMasks.Count >= 32) _undoMasks.RemoveAt(0);
+        _undoMasks.Add(_masks.ToArray());
+    }
+
+    private void MaskDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_chosen < 0 || _drag != null) return;
+        SaveMasks();
+        _masks.RemoveAt(_chosen);
+        _chosen = -1;
+        DrawMasks();
+    }
+
     private void ReviewMasks_Click(object sender, RoutedEventArgs e)
     {
         if (_image is null) return;
         try { _masks = RecognitionTools.FindSensitive(_words, _image.PixelWidth, _image.PixelHeight); }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { _masks = []; }
+        _chosen = -1;
+        _undoMasks.Clear();
         ReviewImage.Source = _image;
         ReviewImage.Width = _image.PixelWidth;
         ReviewImage.Height = _image.PixelHeight;
@@ -75,21 +96,37 @@ public partial class RecognitionControl : UserControl
     private void DrawMasks()
     {
         MaskCanvas.Children.Clear();
-        foreach (var rect in _masks)
+        for (var i = 0; i < _masks.Count; i++)
         {
+            var rect = _masks[i];
             var shape = new System.Windows.Shapes.Rectangle { Width = rect.Width, Height = rect.Height, Fill = System.Windows.Media.Brushes.Black };
+            if (i == _chosen)
+            {
+                shape.Stroke = System.Windows.Media.Brushes.DodgerBlue;
+                shape.StrokeThickness = 2;
+            }
+            shape.Cursor = System.Windows.Input.Cursors.SizeAll;
             Canvas.SetLeft(shape, rect.X);
             Canvas.SetTop(shape, rect.Y);
             MaskCanvas.Children.Add(shape);
         }
         MaskHint.Text = _masks.Count == 0 ? L("Drag to cover private details. No masks yet.")
-            : L("Check for missed details. Drag to add a mask. Copying leaves the original unchanged.");
-        MaskSave.IsEnabled = MaskCopy.IsEnabled = MaskUndo.IsEnabled = _masks.Count > 0;
+            : L("Drag to mask or move. Drag the bottom-right corner to resize. Check for missed details.");
+        MaskSave.IsEnabled = MaskCopy.IsEnabled = _masks.Count > 0;
+        MaskUndo.IsEnabled = _masks.Count > 0 || _undoMasks.Count > 0;
+        MaskDelete.IsEnabled = _chosen >= 0;
     }
 
     private void MaskUndo_Click(object sender, RoutedEventArgs e)
     {
-        if (_masks.Count > 0) _masks.RemoveAt(_masks.Count - 1);
+        if (_drag != null) return;
+        if (_undoMasks.Count > 0)
+        {
+            _masks = _undoMasks[^1].ToList();
+            _undoMasks.RemoveAt(_undoMasks.Count - 1);
+        }
+        else if (_masks.Count > 0) _masks.RemoveAt(_masks.Count - 1);
+        _chosen = -1;
         DrawMasks();
     }
 
@@ -97,12 +134,35 @@ public partial class RecognitionControl : UserControl
     {
         if (!MaskCanvas.CaptureMouse()) return;
         _start = e.GetPosition(MaskCanvas);
+        _chosen = _masks.FindLastIndex(m => _start.X >= m.X && _start.X < m.X + m.Width &&
+            _start.Y >= m.Y && _start.Y < m.Y + m.Height);
+        DrawMasks();
+        if (_chosen >= 0)
+        {
+            var m = _masks[_chosen];
+            _resizing = m.X + m.Width - _start.X <= Math.Min(16, m.Width * 0.4) &&
+                        m.Y + m.Height - _start.Y <= Math.Min(16, m.Height * 0.5);
+            _drag = (System.Windows.Shapes.Rectangle)MaskCanvas.Children[_chosen];
+            _drag.Cursor = _resizing ? System.Windows.Input.Cursors.SizeNWSE : System.Windows.Input.Cursors.SizeAll;
+            e.Handled = true;
+            return;
+        }
         _drag = new System.Windows.Shapes.Rectangle { Fill = System.Windows.Media.Brushes.Black, Opacity = 0.65 };
         MaskCanvas.Children.Add(_drag);
         e.Handled = true;
     }
 
-    private Rect DragBounds(Point current) => Rect.Intersect(new Rect(_start, current), new Rect(MaskCanvas.RenderSize));
+    private Rect DragBounds(Point current)
+    {
+        if (_chosen < 0) return Rect.Intersect(new Rect(_start, current), new Rect(MaskCanvas.RenderSize));
+        var m = _masks[_chosen];
+        var delta = current - _start;
+        var w = ReviewImage.Width;
+        var h = ReviewImage.Height;
+        return _resizing
+            ? new Rect(m.X, m.Y, Math.Clamp(m.Width + delta.X, 1, w - m.X), Math.Clamp(m.Height + delta.Y, 1, h - m.Y))
+            : new Rect(Math.Clamp(m.X + delta.X, 0, w - m.Width), Math.Clamp(m.Y + delta.Y, 0, h - m.Height), m.Width, m.Height);
+    }
 
     private void Mask_Move(object sender, System.Windows.Input.MouseEventArgs e)
     {
@@ -120,8 +180,12 @@ public partial class RecognitionControl : UserControl
         if (_drag is null) return;
         var rect = DragBounds(e.GetPosition(MaskCanvas));
         if (!rect.IsEmpty && rect.Width >= 1 && rect.Height >= 1)
-            _masks.Add(new Int32Rect((int)rect.Left, (int)rect.Top, (int)Math.Ceiling(rect.Right) - (int)rect.Left,
-                (int)Math.Ceiling(rect.Bottom) - (int)rect.Top));
+        {
+            var next = new Int32Rect((int)rect.Left, (int)rect.Top, (int)Math.Ceiling(rect.Right) - (int)rect.Left,
+                (int)Math.Ceiling(rect.Bottom) - (int)rect.Top);
+            if (_chosen < 0) { SaveMasks(); _masks.Add(next); _chosen = _masks.Count - 1; }
+            else if (_masks[_chosen] != next) { SaveMasks(); _masks[_chosen] = next; }
+        }
         MaskCanvas.ReleaseMouseCapture();
         e.Handled = true;
     }
@@ -139,6 +203,8 @@ public partial class RecognitionControl : UserControl
         MaskCanvas.ReleaseMouseCapture();
         MaskCanvas.Children.Clear();
         _masks.Clear();
+        _undoMasks.Clear();
+        _chosen = -1;
         ReviewImage.Source = null;
         EditorHeader.Visibility = RecognitionLayout.Visibility = Visibility.Visible;
         MaskButton.Focus();
@@ -164,6 +230,7 @@ public partial class RecognitionControl : UserControl
         _locations.Clear();
         WordMarks.Children.Clear();
         ConfidenceKey.Visibility = Visibility.Collapsed;
+        ReviewNext.Visibility = Visibility.Collapsed;
         PreviewImage.Source = null;
         ResultBox.Clear();
         ResultBox.IsReadOnly = true;
@@ -188,8 +255,15 @@ public partial class RecognitionControl : UserControl
                 e.Handled = true;
                 return;
             }
+            if (Review.Visibility != Visibility.Visible && e.Key == System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+            { if (!e.IsRepeat) Commands_Click(this, e); e.Handled = true; return; }
+            if (Review.Visibility != Visibility.Visible && e.Key == System.Windows.Input.Key.F8)
+            { Next_Click(this, e); e.Handled = true; return; }
             if (Review.Visibility == Visibility.Visible)
             {
+                if (e.Key == System.Windows.Input.Key.Delete) { MaskDelete_Click(this, e); e.Handled = true; }
+                if (e.Key == System.Windows.Input.Key.Z && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+                { MaskUndo_Click(this, e); e.Handled = true; }
                 if (e.Key == System.Windows.Input.Key.Escape) { DismissReview(); e.Handled = true; }
                 if (e.Key == System.Windows.Input.Key.C && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
                 { CopyMasked_Click(this, e); e.Handled = true; }
@@ -197,13 +271,15 @@ public partial class RecognitionControl : UserControl
             else if (e.Key == System.Windows.Input.Key.C && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control && CopyButton.IsEnabled)
             { Copy_Click(this, e); e.Handled = true; }
         };
+        ResultBox.LostKeyboardFocus += (_, _) => HideWordTip();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) HideWordTip(); };
         ResultBox.GotKeyboardFocus += (_, _) => HighlightWord();
         Unloaded += (_, _) => CancelCurrent();
     }
 
     public Task LoadImageAsync(BitmapSource image) => LoadImageAsync(image, null);
 
-    internal async Task LoadImageAsync(BitmapSource image, RecognitionResult? cachedResult)
+    internal async Task LoadImageAsync(BitmapSource image, RecognitionResult? cachedResult, bool quickActions = false)
     {
         CancelCurrent();
         DismissReview();
@@ -215,11 +291,12 @@ public partial class RecognitionControl : UserControl
         ScanButton.IsEnabled = true;
         _loaded = true;
         if (cachedResult is not null) ApplyResult(cachedResult);
-        else await ScanAsync();
+        else await ScanAsync(quickActions);
     }
 
     internal void CancelCurrent()
     {
+        HideWordTip();
         _cancellation?.Cancel();
         _cancellation = null;
         ScanButton.IsEnabled = true;
@@ -227,11 +304,12 @@ public partial class RecognitionControl : UserControl
 
     private async void Scan_Click(object sender, RoutedEventArgs e) => await ScanAsync();
 
-    private async Task ScanAsync()
+    private async Task ScanAsync(bool quickActions = false)
     {
         if (!_loaded || _image is null) return;
         _cancellation?.Cancel();
         var cancellation = _cancellation = new CancellationTokenSource();
+        ReviewNext.Visibility = Visibility.Collapsed;
         ScanButton.IsEnabled = TableButton.IsEnabled = MaskButton.IsEnabled = false;
         _words = [];
         _locations.Clear();
@@ -248,7 +326,7 @@ public partial class RecognitionControl : UserControl
             var result = await RecognitionService.RecognizeAsync(_image, language, cancellation.Token);
             if (cancellation.IsCancellationRequested || !ReferenceEquals(_cancellation, cancellation)) return;
             ApplyResult(result);
-            RecognitionCompleted?.Invoke(this, new RecognitionCompletedEventArgs(result));
+            if (!quickActions) RecognitionCompleted?.Invoke(this, new RecognitionCompletedEventArgs(result));
         }
         catch (OperationCanceledException)
         {
@@ -280,6 +358,7 @@ public partial class RecognitionControl : UserControl
 
     private void Result_TextChanged(object sender, TextChangedEventArgs e)
     {
+        HideWordTip();
         if (CopyButton is not null) UpdateResultActions();
         if (!ResultBox.IsReadOnly && WordMarks != null) MapWords();
         if (StatusText is not null && !ResultBox.IsReadOnly)
@@ -297,6 +376,7 @@ public partial class RecognitionControl : UserControl
         var text = ActionText();
         CopyButton.IsEnabled = SearchButton.IsEnabled = !ResultBox.IsReadOnly && !string.IsNullOrWhiteSpace(text);
         OpenButton.IsEnabled = !ResultBox.IsReadOnly && TryGetWebUri(text, out _);
+        OpenButton.Visibility = OpenButton.IsEnabled && !PrivateMode ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Control_SizeChanged(object sender, SizeChangedEventArgs e)

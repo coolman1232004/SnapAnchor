@@ -108,6 +108,18 @@ public partial class PinnedImageWindow : Window
         ApplyBackground();
         SizeToImage(source);
         _targetZoomBounds = new Rect(Left, Top, Width, Height);
+        MouseLeave += (_, _) =>
+        {
+            if (_inlineMode != "None" || _shaded || _positionLocked || _clickThrough || _annotationOverlay != null ||
+                !SettingsService.Read(s => s.AutoShadePins) || System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed) return;
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero && NativeMethods.GetWindowRect(handle, out var rect) &&
+                Math.Abs(rect.Top - DisplayTopologyService.WorkingAreaForWindowPixels(handle).Top) <= 2)
+            {
+                SetShaded(true, automatic: true);
+            }
+        };
+        MouseEnter += (_, _) => { if (_autoCollapsed) SetShaded(false); };
         _zoomBadgeTimer.Tick += (_, _) => { _zoomBadgeTimer.Stop(); ZoomBadge.Visibility = Visibility.Collapsed; };
         _refreshTimer.Tick += (_, _) => RefreshScreenshot(silent: true);
         _textAutoScrollTimer.Tick += TextAutoScrollTimer_Tick;
@@ -334,13 +346,14 @@ public partial class PinnedImageWindow : Window
                 OcrWords = pin._recognizedWords.ToList(),
                 Title = pin._pinTitle,
                 PositionLocked = pin._positionLocked,
-                WindowShaded = pin._shaded,
+                WindowShaded = pin._shaded && !pin._autoCollapsed,
                 EdgeSnapping = pin._edgeSnapping,
                 MonitorDeviceName = screen?.DeviceName ?? string.Empty,
                 PhysicalLeft = hasPhysicalBounds ? physicalRect.Left : 0,
                 PhysicalTop = hasPhysicalBounds ? physicalRect.Top : 0,
                 PhysicalWidth = hasPhysicalBounds ? physicalRect.Width : 0,
-                PhysicalHeight = hasPhysicalBounds ? physicalRect.Height : 0,
+                PhysicalHeight = pin._autoCollapsed ? (int)Math.Round(pin._preShadeHeight * DpiLayoutService.WindowScale(pin).DpiScaleY)
+                    : hasPhysicalBounds ? physicalRect.Height : 0,
                 MonitorLeft = monitorBounds.Left,
                 MonitorTop = monitorBounds.Top,
                 MonitorWidth = monitorBounds.Width,
@@ -844,8 +857,10 @@ public partial class PinnedImageWindow : Window
         Focus();
     }
 
-    private void SetShaded(bool shaded)
+    private bool _autoCollapsed;
+    private void SetShaded(bool shaded, bool automatic = false)
     {
+        _autoCollapsed = automatic;
         if (_shaded == shaded) return;
         if (shaded)
         {

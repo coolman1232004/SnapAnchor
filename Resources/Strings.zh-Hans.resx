@@ -1745,4 +1745,63 @@
   <data name="Ctrl + wheel" xml:space="preserve"><value>Ctrl + 滚轮</value></data>
   <data name="Quick actions" xml:space="preserve"><value>快捷操作</value></data>
   <data name="Hold Ctrl and scroll to enlarge for annotation" xml:space="preserve"><value>按住 Ctrl 并滚动鼠标滚轮以放大标注</value></data>
+  <data name="↑ ↓   Select     Enter   Run     Esc   Close" xml:space="preserve"><value>↑ ↓   选择     Enter   执行     Esc   关闭</value></data>
+  <data name="Arrange pins" xml:space="preserve"><value>排列贴图</value></data>
+  <data name="Check every page for missed details before sharing." xml:space="preserve"><value>分享前请逐页检查有无遗漏的敏感信息。</value></data>
+  <data name="Choose a local model." xml:space="preserve"><value>请选择本地模型。</value></data>
+  <data name="Collapse pins at the top edge until hovered" xml:space="preserve"><value>自动收起顶部贴图，鼠标悬停时展开</value></data>
+  <data name="Commands" xml:space="preserve"><value>命令</value></data>
+  <data name="Copy after export" xml:space="preserve"><value>导出后复制</value></data>
+  <data name="Copy and pin" xml:space="preserve"><value>复制并置顶</value></data>
+  <data name="Copy link" xml:space="preserve"><value>复制链接</value></data>
+  <data name="Correct OCR text" xml:space="preserve"><value>校对识别文字</value></data>
+  <data name="Ctrl+K" xml:space="preserve"><value>Ctrl+K</value></data>
+  <data name="Cursor halo" xml:space="preserve"><value>光标光圈</value></data>
+  <data name="Describe image" xml:space="preserve"><value>描述图片</value></data>
+  <data name="Drag to mask or move. Drag the bottom-right corner to resize. Check for missed details." xml:space="preserve"><value>拖动新增或移动遮罩，拖动右下角调整大小。请检查是否有遗漏。</value></data>
+  <data name="Export" xml:space="preserve"><value>导出</value></data>
+  <data name="Export studio" xml:space="preserve"><value>导出工作室</value></data>
+  <data name="For screen and region recording only" xml:space="preserve"><value>仅适用于全屏和区域录制</value></data>
+  <data name="Format" xml:space="preserve"><value>格式</value></data>
+  <data name="Frame" xml:space="preserve"><value>边框</value></data>
+  <data name="Image too large" xml:space="preserve"><value>图片太大</value></data>
+  <data name="Index new screenshots locally for text search" xml:space="preserve"><value>在本地为新截图建立文字搜索索引</value></data>
+  <data name="Join" xml:space="preserve"><value>接缝</value></data>
+  <data name="Local assistant" xml:space="preserve"><value>本地 AI 助手</value></data>
+  <data name="Mask sensitive text" xml:space="preserve"><value>遮盖敏感文字</value></data>
+  <data name="Masks on this page: {0}. Preview all pages before export." xml:space="preserve"><value>本页有 {0} 个遮罩。导出前请预览所有页面。</value></data>
+  <data name="Maximum width (px)" xml:space="preserve"><value>最大宽度（像素）</value></data>
+  <data name="Next uncertain word (F8)" xml:space="preserve"><value>下一个待校对词语 (F8)</value></data>
+  <data name="Ocean gradient" xml:space="preserve"><value>海洋渐变</value></data>
+  <data name="Ollama model" xml:space="preserve"><value>Ollama 模型</value></data>
+  <data name="Only the text below goes to the local model." xml:space="preserve"><value>仅向本地模型发送下方文字。</value></data>
+  <data name="Original" xml:space="preserve"><value>原始</value></data>
+  <data name="PDF" xml:space="preserve"><value>PDF</value></data>
+  <data name="PNG" xml:space="preserve"><value>PNG</value></data>
+  <data name="Reached the image size limit" xml:space="preserve"><value>已达图片大小上限</value></data>
+  <data name="Recognized text is stored in local history. Private captures are excluded." xml:space="preserve"><value>识别文字会保存在本地历史记录中，隐私截图除外。</value></data>
+  <data name="Remember workflow" xml:space="preserve"><value>记住导出设置</value></data>
+  <data name="Requires Ollama on this PC. Choose an installed model. Check the result before using it." xml:space="preserve"><value>需要本机运行 Ollama。请选择已安装的模型，使用前请核对结果。</value></data>
+  <data name="Reset" xml:space="preserve"><value>重置</value></data>
+  <data name="Review · {0}" xml:space="preserve"><value>校对 · {0}</value></data>
+  <data name="Review joins" xml:space="preserve"><value>检查接缝</value></data>
+  <data name="Run locally" xml:space="preserve"><value>在本地运行</value></data>
+  <data name="Search commands" xml:space="preserve"><value>搜索命令</value></data>
+  <data name="Select an image first" xml:space="preserve"><value>请先选择图片</value></data>
+  <data name="Sends the original image to the local vision model." xml:space="preserve"><value>将原图发送至本地视觉模型。</value></data>
+  <data name="Show Ctrl, Alt and Shift" xml:space="preserve"><value>显示 Ctrl、Alt 和 Shift</value></data>
+  <data name="Show in folder" xml:space="preserve"><value>在文件夹中显示</value></data>
+  <data name="Summarize text" xml:space="preserve"><value>总结文字</value></data>
+  <data name="Translate on image" xml:space="preserve"><value>在原图上翻译</value></data>
+  <data name="Translate to Traditional Chinese" xml:space="preserve"><value>翻译为繁体中文</value></data>
+  <data name="Translation rows do not match." xml:space="preserve"><value>翻译结果行数不符。</value></data>
+  <data name="Trim rows" xml:space="preserve"><value>裁去行数</value></data>
+  <data name="Watermark" xml:space="preserve"><value>水印</value></data>
+  <data name="Window frame" xml:space="preserve"><value>窗口边框</value></data>
+  <data name="Zoom original image" xml:space="preserve"><value>放大原图</value></data>
+  <data name="Use quick save folder" xml:space="preserve"><value>使用快速保存文件夹</value></data>
+  <data name="Copy email address" xml:space="preserve"><value>复制邮箱地址</value></data>
+  <data name="The model timed out. Try a shorter input or a smaller model." xml:space="preserve"><value>模型响应超时。请缩短输入内容或改用较小的模型。</value></data>
+  <data name="Model not found. Enter the name of an installed Ollama model." xml:space="preserve"><value>找不到模型。请输入本机已安装的 Ollama 模型名称。</value></data>
+  <data name="Cannot reach Ollama. Start it on this PC and try again." xml:space="preserve"><value>无法连接到 Ollama。请在这台电脑启动 Ollama 后重试。</value></data>
 </root>

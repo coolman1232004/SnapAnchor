@@ -74,6 +74,16 @@
                         <TextBlock Grid.Row="2" Text="Screen mask color (ARGB)" VerticalAlignment="Center" Margin="0,8" />
                         <controls:ColorField x:Name="MaskColorBox" Grid.Row="2" Grid.Column="1" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,6" />
                     </Grid>
+                    <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource NeutralBrush}" Background="{DynamicResource ThumbnailBrush}" Margin="0,8,0,0" Padding="10">
+                        <Grid Height="78">
+                            <Border x:Name="MaskDemo" CornerRadius="5"/>
+                            <Border x:Name="BorderDemo" HorizontalAlignment="Center" VerticalAlignment="Center" Width="158" Height="58" Background="{DynamicResource PanelBrush}">
+                                <TextBlock Text="Preview" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <Border Background="{DynamicResource PageBrush}" CornerRadius="8" Padding="12,0,12,10" Margin="0,12,0,0">
+                    <StackPanel>
                     <TextBlock Text="On-screen guides" Style="{StaticResource SettingsHeading}" />
                     <CheckBox x:Name="CrossLinesBox" Content="Show full-screen cross lines at the cursor" Margin="0,4" />
                     <CheckBox x:Name="ShowSizeBox" Content="Show coordinate and size badge above the selection" Margin="0,4" />
@@ -81,9 +91,15 @@
                     <CheckBox x:Name="DetectUiElementsBox" Content="Also detect small UI controls inside windows" Margin="0,4" ToolTip="Optional. Loads UI Automation for the hovered window in the background. Default off for smoothness. Tab still toggles during capture." />
                     <CheckBox x:Name="ShowCaptureHintsBox" Content="Show capture shortcut hints" Margin="0,4" />
                     <CheckBox x:Name="EnableColorMagnifierBox" Content="Enable colour picker / magnifier" Margin="0,4" ToolTip="Shows a pixel-perfect magnifier near the cursor while capturing. Press C to copy the colour, Shift to switch RGB/HEX." />
+                    </StackPanel>
+                    </Border>
+                    <Border Background="{DynamicResource PageBrush}" CornerRadius="8" Padding="12,0,12,10" Margin="0,10,0,0">
+                    <StackPanel>
                     <TextBlock Text="Image quality" Style="{StaticResource SettingsHeading}" />
                     <CheckBox x:Name="HdrColorCorrectionBox" Content="Correct washed-out colours on HDR displays" Margin="0,4" ToolTip="Applies a conservative local tone correction only when Windows reports that HDR is active." />
                     <CheckBox x:Name="PreferDxgiCaptureBox" Content="Retry blank frames and device errors with DXGI" Margin="0,4" ToolTip="Try Desktop Duplication if a frame is blank or the display device changes." />
+                    </StackPanel>
+                    </Border>
                     <TextBlock Text="Long scrolling capture" Style="{StaticResource SettingsHeading}" />
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -183,7 +199,9 @@
                         <TextBlock Grid.Row="3" Text="GIF frames per second" VerticalAlignment="Center" Margin="0,7" /><TextBox x:Name="RecordingFpsBox" Grid.Row="3" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Padding="7,5" Margin="0,4" />
                         <TextBlock Grid.Row="4" Text="Countdown / max duration" VerticalAlignment="Center" Margin="0,7" /><WrapPanel Grid.Row="4" Grid.Column="1"><TextBox x:Name="RecordingCountdownBox" Width="64" Height="36" Padding="7,5" Margin="0,4" ToolTip="Countdown seconds" /><TextBlock Text="s  /" VerticalAlignment="Center" Margin="7,0" /><TextBox x:Name="RecordingDurationBox" Width="76" Height="36" Padding="7,5" Margin="0,4" ToolTip="Maximum duration seconds" /><TextBlock Text="s" VerticalAlignment="Center" Margin="7,0" /></WrapPanel>
                         <TextBlock Grid.Row="5" Text="GIF maximum width" VerticalAlignment="Center" Margin="0,7" /><TextBox x:Name="RecordingWidthBox" Grid.Row="5" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Padding="7,5" Margin="0,4" />
-                        <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,7"><CheckBox x:Name="RecordingCursorBox" Content="Mouse cursor" Margin="0,0,22,0" /><CheckBox x:Name="RecordingClickBox" Content="Highlight clicks" /></WrapPanel>
+                        <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,7"><CheckBox x:Name="RecordingCursorBox" Content="Mouse cursor" Margin="0,0,22,0" /><CheckBox x:Name="RecordingClickBox" Content="Highlight clicks" />
+                            <CheckBox x:Name="HaloBox" Content="Cursor halo" Margin="12,0"/>
+                            <CheckBox x:Name="ModifiersBox" Content="Show Ctrl, Alt and Shift" ToolTip="For screen and region recording only"/></WrapPanel>
                         <WrapPanel Grid.Row="7" Grid.ColumnSpan="2" Margin="0,7"><CheckBox x:Name="RecordingSystemAudioBox" Content="System audio" Margin="0,0,22,0" /><CheckBox x:Name="RecordingMicrophoneBox" Content="Microphone" /></WrapPanel>
                         <TextBlock Grid.Row="8" Text="System audio device" VerticalAlignment="Center" Margin="0,7" /><ComboBox x:Name="RecordingOutputDeviceBox" Grid.Row="8" Grid.Column="1" Height="36" Margin="0,4" DisplayMemberPath="DisplayName" SelectedValuePath="DeviceName" />
                         <TextBlock Grid.Row="9" Text="Microphone device" VerticalAlignment="Center" Margin="0,7" /><ComboBox x:Name="RecordingInputDeviceBox" Grid.Row="9" Grid.Column="1" Height="36" Margin="0,4" DisplayMemberPath="DisplayName" SelectedValuePath="DeviceName" />
@@ -197,7 +215,10 @@
                 <Grid Margin="12" VerticalAlignment="Top">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="165" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <CheckBox x:Name="PinShadowBox" Grid.ColumnSpan="2" Content="Show a shadow around pinned windows" Margin="0,8" />
+                    <StackPanel Grid.ColumnSpan="2">
+                        <CheckBox x:Name="PinShadowBox" Content="Show a shadow around pinned windows" Margin="0,8"/>
+                        <CheckBox x:Name="AutoShadeBox" Content="Collapse pins at the top edge until hovered" Margin="0,0,0,8"/>
+                    </StackPanel>
                     <TextBlock Grid.Row="1" Text="Default opacity (%)" VerticalAlignment="Center" Margin="0,10" />
                     <TextBox x:Name="PinOpacityBox" Grid.Row="1" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,7" Padding="7,5" />
                     <TextBlock Grid.Row="2" Text="Maximum window size" VerticalAlignment="Center" Margin="0,10" />
@@ -330,6 +351,8 @@
                         <ComboBoxItem Content="English + 繁體中文" Tag="eng+chi_tra" />
                         <ComboBoxItem Content="English + 简体 + 繁體" Tag="eng+chi_sim+chi_tra" />
                     </ComboBox>
+                    <CheckBox x:Name="IndexBox" Content="Index new screenshots locally for text search" Margin="0,6"/>
+                    <TextBlock Text="Recognized text is stored in local history. Private captures are excluded." TextWrapping="Wrap" Margin="24,0,0,14" Foreground="{DynamicResource MutedBrush}"/>
                     <CheckBox x:Name="OcrOrientationBox" Content="Automatically detect rotated text" Margin="0,0,0,14" ToolTip="Retries low-confidence local OCR at 90, 180 and 270 degrees." />
                     <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" CornerRadius="7" Padding="10">
                         <StackPanel>

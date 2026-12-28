@@ -58,6 +58,34 @@ public partial class PinnedImageWindow
         SaveSession();
     }
 
+    internal static System.Drawing.Rectangle Tile(System.Drawing.Rectangle area, int count, int i, int width, int height)
+    {
+        var columns = Math.Clamp((int)Math.Ceiling(Math.Sqrt(count * (double)area.Width / area.Height)), 1, count);
+        var rows = (count + columns - 1) / columns;
+        int cw = area.Width / columns, ch = area.Height / rows;
+        var scale = Math.Min(1, Math.Min((cw - 16d)/width, (ch - 16d)/height));
+        int w = Math.Max(1, (int)(width*scale)), h = Math.Max(1, (int)(height*scale));
+        return new System.Drawing.Rectangle(area.Left + i%columns*cw + (cw-w)/2, area.Top + i/columns*ch + (ch-h)/2, w, h);
+    }
+
+    internal static void ArrangePins()
+    {
+        var pins = OpenPins.Where(p => p.IsVisible && !p._positionLocked && p._inlineMode == "None" &&
+            p._annotationOverlay == null && !p._thumbnail && !p._shaded).OrderBy(p => p.Top).ThenBy(p => p.Left);
+        foreach (var group in pins.GroupBy(p => DisplayTopologyService.WorkingAreaForWindowPixels(new WindowInteropHelper(p).Handle)))
+        {
+            var index = 0;
+            foreach (var pin in group)
+            {
+                pin.StopScreenPixelBoundsStabilization();
+                pin.StopZoomAnimation(false);
+                pin.ApplyScreenPixelBounds(Tile(group.Key, group.Count(), index++, pin._source.PixelWidth, pin._source.PixelHeight));
+            }
+        }
+        SaveSession();
+        PinsChanged?.Invoke(null, EventArgs.Empty);
+    }
+
     private void SnapToCurrentMonitorEdges()
     {
         var handle = new WindowInteropHelper(this).Handle;
@@ -66,6 +94,20 @@ public partial class PinnedImageWindow
         const int distance = 14;
         var x = rect.Left;
         var y = rect.Top;
+        foreach (var pin in OpenPins.Where(p => p != this && p.IsVisible && !SelectedPins.Contains(p)))
+        {
+            if (!NativeMethods.GetWindowRect(new WindowInteropHelper(pin).Handle, out var other)) continue;
+            if (rect.Top < other.Bottom && rect.Bottom > other.Top)
+            {
+                if (Math.Abs(rect.Right - other.Left) <= distance) x = other.Left - rect.Width;
+                if (Math.Abs(rect.Left - other.Right) <= distance) x = other.Right;
+            }
+            if (rect.Left < other.Right && rect.Right > other.Left)
+            {
+                if (Math.Abs(rect.Bottom - other.Top) <= distance) y = other.Top - rect.Height;
+                if (Math.Abs(rect.Top - other.Bottom) <= distance) y = other.Bottom;
+            }
+        }
         if (Math.Abs(rect.Left - working.Left) <= distance) x = working.Left;
         if (Math.Abs(rect.Top - working.Top) <= distance) y = working.Top;
         if (Math.Abs(rect.Right - working.Right) <= distance) x = working.Right - rect.Width;
@@ -264,6 +306,7 @@ public partial class PinnedImageWindow
             UpdatePinStateBadge();
             SaveSession();
         }));
+        window.Items.Add(Item("Arrange pins", (_, _) => ArrangePins()));
         window.Items.Add(CheckItem("Window shade    Y", _shaded, (_, _) => SetShaded(!_shaded)));
         window.Items.Add(CheckItem("Snap to screen edges", _edgeSnapping, (_, _) =>
         {

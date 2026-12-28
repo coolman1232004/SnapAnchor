@@ -65,11 +65,17 @@ public partial class CaptureOverlayWindow
             NativeMethods.SetCursorPos(originalCursor.X, originalCursor.Y);
             if (result.FrameCount <= 1 && !result.Cancelled)
                 throw new InvalidOperationException(L("The selected content did not scroll. Place the pointer over a scrollable page and try again."));
-            Close();
+            if (result.Strips is { Count: > 0 })
+            {
+                var review = new JoinReviewWindow(result);
+                if (review.ShowDialog() != true) { Show(); Activate(); return; }
+                result = result with { Image = review.Result };
+            }
             ClipboardWriter.SetImage(result.Image);
             var record = await HistoryService.AddAsync(result.Image, sourceKind: "Scrolling");
             var pin = new PinnedImageWindow(result.Image, historyRecordId: record.Id);
             pin.Show();
+            Close();
             System.Media.SystemSounds.Asterisk.Play();
         }
         catch (OperationCanceledException)

@@ -10,13 +10,14 @@ namespace SnapAnchor.Windows;
 internal sealed class LongCaptureProgressWindow : Window
 {
     private readonly TextBlock _status;
+    private readonly Image _preview = new() { MaxHeight = 145, Stretch = Stretch.Uniform, Margin = new Thickness(0,0,0,6) };
     internal event EventHandler? StopRequested;
 
     internal LongCaptureProgressWindow()
     {
         Title = LocalizationService.Current("SnapAnchor long capture");
         Width = 310;
-        Height = 58;
+        Height = 215;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -43,6 +44,8 @@ internal sealed class LongCaptureProgressWindow : Window
         };
         stop.Click += (_, _) => StopRequested?.Invoke(this, EventArgs.Empty);
         var row = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(_preview, Dock.Top);
+        row.Children.Add(_preview);
         DockPanel.SetDock(stop, Dock.Right);
         row.Children.Add(stop);
         row.Children.Add(_status);
@@ -72,6 +75,7 @@ internal sealed class LongCaptureProgressWindow : Window
             Dispatcher.BeginInvoke(() => Report(progress));
             return;
         }
+        if (progress.Preview != null) _preview.Source = progress.Preview;
         _status.Text = LocalizationService.Format("{0}  |  kept {1}, skipped {2}", progress.Message, progress.FrameCount, progress.RejectedFrames);
     }
 }

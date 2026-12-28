@@ -20,6 +20,9 @@ public partial class HistoryView : UserControl
     private readonly HistoryThumbnailCache _thumbnails = new();
     private readonly System.Windows.Threading.DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private CancellationTokenSource? _reloadCancellation;
+    private readonly Dictionary<string, string> _searchIndex = new();
+    private long _indexedRevision = -1;
+    private bool _indexedDeleted;
     private bool RecentOnly => _workspaceMode && string.IsNullOrWhiteSpace(SearchBox.Text);
     private int PageSize => RecentOnly ? 6 : 60;
     private bool _workspaceMode;
@@ -61,7 +64,11 @@ public partial class HistoryView : UserControl
 
     private void History_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) FocusSearch();
+        if (e.Key == Key.E && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            if (!e.IsRepeat) ExportSelected();
+        }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) FocusSearch();
         else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocusWithin && SearchBox.Text.Length > 0)
             SearchBox.Clear();
         else if (HistoryList.IsKeyboardFocusWithin && HistoryList.SelectedItem is HistoryViewItem { ActiveVisibility: Visibility.Visible } item)
@@ -126,7 +133,7 @@ public partial class HistoryView : UserControl
         LocalizationService.Apply(this, settings.UiLanguage);
         AccessibilityService.Apply(this);
         _feedback.Tick += (_, _) => { _feedback.Stop(); RestoreSelectionLabel(); };
-        _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Reload(); };
+        _searchTimer.Tick += async (_, _) => { _searchTimer.Stop(); await ReloadAsync(true, reuseIndex: true); };
         Unloaded += (_, _) => { _feedback.Stop(); _searchTimer.Stop(); _reloadCancellation?.Cancel(); };
         Loaded += (_, _) =>
         {
@@ -144,7 +151,7 @@ public partial class HistoryView : UserControl
 
     private async void BeginReload(bool resetPage) => await ReloadAsync(resetPage);
 
-    internal async Task ReloadAsync(bool resetPage)
+    internal async Task ReloadAsync(bool resetPage, bool reuseIndex = false)
     {
         _searchTimer.Stop();
         _reloadCancellation?.Cancel();
@@ -153,7 +160,10 @@ public partial class HistoryView : UserControl
         try
         {
             var showDeleted = ShowRecycleBox.IsChecked == true;
-            var loaded = await Task.Run(() => HistoryService.List(includeDeleted: showDeleted), cancellation.Token);
+            var revision = HistoryService.Revision;
+            bool reuse = reuseIndex && _indexedRevision == revision && showDeleted == _indexedDeleted;
+            IReadOnlyList<CaptureRecord> loaded = reuse ? _records.Values.ToArray()
+                : await Task.Run(() => HistoryService.List(includeDeleted: showDeleted), cancellation.Token);
             if (cancellation.IsCancellationRequested) return;
             var records = loaded
                 .Where(record => record.IsDeleted == showDeleted)
@@ -161,6 +171,12 @@ public partial class HistoryView : UserControl
                 .OrderByDescending(record => !_workspaceMode && record.IsFavorite)
                 .ThenByDescending(record => record.CreatedAt)
                 .ToList();
+            if (!reuse)
+            {
+                _indexedRevision = revision;
+                _indexedDeleted = showDeleted;
+                _searchIndex.Clear();
+            }
             _records.Clear();
             foreach (var record in records) _records[record.Id] = record;
             _contextPreviewIds.RemoveWhere(id => !_records.TryGetValue(id, out var record) || !record.HasContext);
@@ -199,9 +215,19 @@ public partial class HistoryView : UserControl
             SummaryText.Text = filtered.Count == records.Count
                 ? records.Count == 1 ? L("1 saved item") : LocalizationService.Format("{0} saved items", records.Count)
                 : LocalizationService.Format("{0} of {1} saved items", filtered.Count, records.Count);
-            for (var index = 0; index < page.Count; index++)
+            var remaining = Enumerable.Range(0, page.Count).ToList();
+            while (remaining.Count > 0)
             {
                 cancellation.Token.ThrowIfCancellationRequested();
+                var chosen = remaining.FindIndex(i =>
+                {
+                    if (HistoryList.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement card || !card.IsArrangeValid) return false;
+                    var y = card.TranslatePoint(new Point(), HistoryList).Y;
+                    return y < HistoryList.ActualHeight && y + card.ActualHeight > 0;
+                });
+                var at = Math.Max(0, chosen);
+                var index = remaining[at];
+                remaining.RemoveAt(at);
                 var record = page[index];
                 var context = _contextPreviewIds.Contains(record.Id);
                 var image = await Task.Run(() => _thumbnails.Load(record, context), cancellation.Token);
@@ -258,7 +284,8 @@ public partial class HistoryView : UserControl
 
         var query = SearchBox.Text.Trim();
         if (query.Length == 0) return true;
-        var searchable = string.Join(' ', record.Id, record.Title, string.Join(' ', record.Tags), source, record.Width, record.Height,
+        if (!_searchIndex.TryGetValue(record.Id, out var searchable))
+            _searchIndex[record.Id] = searchable = string.Join(' ', record.Id, record.Title, string.Join(' ', record.Tags), source, record.Width, record.Height,
             record.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"), record.RecognizedText, record.BarcodeText, record.BarcodeFormat, record.MediaKind);
         return searchable.Contains(query, StringComparison.CurrentCultureIgnoreCase);
     }
@@ -454,6 +481,20 @@ public partial class HistoryView : UserControl
         }
     }
 
+    internal void ScanSelected()
+    {
+        if (HistoryList.SelectedItem is HistoryViewItem { ActiveVisibility: Visibility.Visible, CanRecognize: true } item)
+            Recognize_Click(new Button { Tag = item.Id }, new RoutedEventArgs());
+        else SelectionText.Text = L("Select an image first");
+    }
+
+    internal void ExportSelected()
+    {
+        if (HistoryList.SelectedItems.Count > 0) ShowImages(HistoryList.SelectedItems.Cast<HistoryViewItem>(), true);
+        else SelectionText.Text = L("Select an image first");
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e) => ExportSelected();
     private void Combine_Click(object sender, RoutedEventArgs e) => ShowImages(HistoryList.SelectedItems.Cast<HistoryViewItem>());
     private void Preview_Click(object sender, RoutedEventArgs e)
     {
@@ -461,7 +502,7 @@ public partial class HistoryView : UserControl
     }
 
     private bool _openingImages;
-    private async void ShowImages(IEnumerable<HistoryViewItem> items)
+    private async void ShowImages(IEnumerable<HistoryViewItem> items, bool export = false)
     {
         if (_openingImages) return;
         _openingImages = true;
@@ -469,7 +510,7 @@ public partial class HistoryView : UserControl
         {
             var records = items.Select(item => _records[item.Id]).ToList();
             if (records.Count == 0) return;
-            if (records.Count == 1 && records[0].IsRecording) { OpenCapture(records[0]); return; }
+            if (!export && records.Count == 1 && records[0].IsRecording) { OpenCapture(records[0]); return; }
             if (records.Any(r => r.IsRecording || r.IsDeleted) || records.Sum(r => (long)r.Width * r.Height) > 40000000)
             {
                 MessageBox.Show(HostWindow, L("Choose still images totalling at most 40 megapixels."));
@@ -479,7 +520,8 @@ public partial class HistoryView : UserControl
             var images = await Task.Run(() => records.Select(record => HistoryService.LoadImage(record)).ToArray());
             if (!IsVisible) return;
             Cursor = null;
-            new ImageToolsWindow(images) { Owner = HostWindow }.ShowDialog();
+            if (export) new ExportWindow(images) { Owner = HostWindow }.ShowDialog();
+            else new ImageToolsWindow(images) { Owner = HostWindow }.ShowDialog();
         }
         catch (Exception ex) { if (IsVisible) MessageBox.Show(HostWindow, ex.Message); }
         finally { Cursor = null; _openingImages = false; }

@@ -17,11 +17,14 @@ public partial class ImageToolsWindow : Window
     private CancellationTokenSource? _pending;
     private readonly SemaphoreSlim _worker = new(1, 1);
 
-    internal ImageToolsWindow(IEnumerable<BitmapSource> images)
+    private readonly bool _privacy;
+    internal ImageToolsWindow(IEnumerable<BitmapSource> images, bool privacy = false)
     {
+        _privacy = privacy;
         _images = images.ToList();
         ApplicationThemeService.EnsureResources(this);
         InitializeComponent();
+        DpiLayoutService.Attach(this);
         Modes.Visibility = _images.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ((ComboBoxItem)Mode.Items[0]).IsEnabled = _images.Count == 2;
         ((ComboBoxItem)Mode.Items[3]).IsEnabled = _images.Count == 2;
@@ -34,6 +37,12 @@ public partial class ImageToolsWindow : Window
         Loaded += (_, _) => Fit();
         LeftView.SizeChanged += (_, _) => { if (_fit) Fit(); };
         SizeChanged += (_, _) => { if (_fit) Fit(); };
+    }
+
+    private void Studio_Click(object sender, RoutedEventArgs e)
+    {
+        var pages = Mode.SelectedIndex == 0 ? _images.ToArray() : First.Source is BitmapSource image ? [image] : Array.Empty<BitmapSource>();
+        if (pages.Length > 0) new ExportWindow(pages, _privacy) { Owner = this }.ShowDialog();
     }
 
     private async void Mode_Changed(object sender, SelectionChangedEventArgs e) => await RefreshImagesAsync();

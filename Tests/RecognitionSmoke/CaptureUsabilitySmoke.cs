@@ -39,6 +39,7 @@ internal static class CaptureUsabilitySmoke
             VerifyStudio();
             VerifyReliability();
             VerifyZoom();
+            VerifyVersionThree(root);
             VerifyRecognitionEditor();
             VerifySelectableText();
             RenderIconCatalog();
@@ -426,6 +427,106 @@ internal static class CaptureUsabilitySmoke
         Console.WriteLine("2.7 TOOLS: private and continuous capture, Escape, spreadsheet cells, masks, join and comparison verified.");
     }
 
+    private static void VerifyVersionThree(string root)
+    {
+        Directory.CreateDirectory(root);
+        var source = Sample();
+        var settings = SettingsService.Load();
+        Require(!settings.IndexNewCaptures && !settings.RecordingModifiers && !settings.RecordingPointerHalo, "Background features require opt-in.");
+        var capture = HistoryService.Add(source);
+        HistoryService.CommitIndex(capture.Id, capture.FileName, Result());
+        Require(string.IsNullOrEmpty(HistoryService.Find(capture.Id)!.RecognizedText), "Index opt-out blocks writes.");
+        settings.IndexNewCaptures = true;
+        SettingsService.Save(settings);
+        HistoryService.CommitIndex(capture.Id, "old.png", Result());
+        Require(string.IsNullOrEmpty(HistoryService.Find(capture.Id)!.RecognizedText), "Stale revisions are ignored.");
+        HistoryService.CommitIndex(capture.Id, capture.FileName, Result());
+        var stored = HistoryService.Find(capture.Id)!;
+        Require(stored.RecognizedText == Result().Text && stored.SourceKind == capture.SourceKind, "Index preserves source.");
+        settings.IndexNewCaptures = false;
+        SettingsService.Save(settings);
+
+        var area = new System.Drawing.Rectangle(-1920, -100, 1920, 1080);
+        var tiles = Enumerable.Range(0, 7).Select(i => PinnedImageWindow.Tile(area,7,i,1000,800)).ToList();
+        Require(tiles.All(r => area.Contains(r) && tiles.Count(other => r.IntersectsWith(other)) == 1), "Tiled pins fit without overlap.");
+        var styled = PageRenderer.Style(source, new ExportStyle(480, 2, "SnapAnchor", false));
+        Require(styled.PixelWidth == 480 && styled.PixelHeight > 280, "Frame, watermark and output size.");
+        var pdf = Path.Combine(root, "test.pdf");
+        PageRenderer.Export([source,styled], pdf, "pdf", 92);
+        var content = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(pdf));
+        Require(content.StartsWith("%PDF-") && content.Contains("/Count 2") && content.Contains("%%EOF"), "Two-page PDF is complete.");
+        var batch = Path.Combine(root, "batch");
+        PageRenderer.Export([source,styled], batch, "webp", 92);
+        Require(Directory.GetFiles(batch, "*.webp").Length == 2, "Batch export writes each image.");
+        try { PageRenderer.Export([source], pdf, "pdf", 92); throw new InvalidOperationException("Overwrote existing PDF."); }
+        catch (IOException) { }
+        Require(System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(pdf)) == content, "Existing output survives a collision.");
+
+        var bottom = CaptureService.Crop(source, new Int32Rect(0, 190, 720, 230));
+        var result = new ScrollingCaptureResult(source, 2, false, Strips: [new JoinStrip(bottom, 20)]);
+        Require(ScrollingCaptureService.Adjust(result, [24]).PixelHeight == 416 &&
+            ScrollingCaptureService.Adjust(result, [16]).PixelHeight == 424, "Join adjustment recovers or removes rows.");
+        var overlay = PageRenderer.Overlay(source, RecognitionTools.Rows(Result().RecognizedWords).ToArray(), ["測試", "翻譯"]);
+        Require(overlay.PixelWidth == source.PixelWidth && ImageStudio.Difference(source, overlay, default).Count > 0, "Translated rows change image content.");
+
+        using var client = new System.Net.Http.HttpClient(new ModelFixture());
+        var reply = Task.Run(() => AssistantWindow.GenerateAsync(client, "test", 0, "sample", source, default)).GetAwaiter().GetResult();
+        Require(reply == "ok", "Local assistant handles the model reply.");
+        var studio = new ExportWindow([source,styled]) { ShowActivated = false, Opacity = 0 };
+        try
+        {
+            studio.Show();
+            ((ComboBox)studio.FindName("Frame")).SelectedIndex = 2;
+            ((TextBox)studio.FindName("Mark")).Text = "SnapAnchor";
+            LocalizationService.Apply(studio, LocalizationService.TraditionalChinese);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (!((Button)studio.FindName("Export")).IsEnabled || ((Image)studio.FindName("Preview")).Source == null)
+            {
+                Drain();
+                if (timer.Elapsed.TotalSeconds > 8) throw new InvalidOperationException("Export preview timed out.");
+                Thread.Sleep(10);
+            }
+            var panel = (FrameworkElement)studio.Content;
+            panel.UpdateLayout();
+            Render(panel, "export-zh-hant", panel.RenderSize);
+            studio.Width = 680; studio.Height = 510; Drain(); panel.UpdateLayout();
+            var button = (Button)studio.FindName("Export");
+            Require(new Rect(panel.RenderSize).Contains(button.TransformToAncestor(panel).TransformBounds(new Rect(button.RenderSize))),
+                "Export remains accessible in compact layout.");
+        }
+        finally { studio.Close(); }
+        var privateStudio = new ExportWindow([source], privacy: true);
+        Require(((Button)privateStudio.FindName("Remember")).Visibility == Visibility.Collapsed &&
+            ((CheckBox)privateStudio.FindName("QuickFolder")).IsChecked == false, "Private exports require an explicit destination.");
+        privateStudio.Close();
+        var commands = new CommandWindow([("Copy link", () => { }), ("Export studio", () => { })]);
+        ((TextBox)commands.FindName("Query")).Text = "studio ex";
+        Require(((ListBox)commands.FindName("Results")).Items.Count == 1, "Command search matches tokens in any order.");
+        commands.Close();
+        var joins = new JoinReviewWindow(result) { ShowActivated = false, Opacity = 0 };
+        try
+        {
+            joins.Show(); Drain();
+            Require(((Button)joins.FindName("Accept")).IsEnabled && joins.Result.PixelHeight == 420, "Join review preserves the starting capture.");
+            var layout = (FrameworkElement)joins.Content;
+            Render(layout, "review-joins", layout.RenderSize);
+        }
+        finally { joins.Close(); }
+        Console.WriteLine("3.0: commands, PDF and batch output, index opt-in, pin layout, seam edits, translation overlay and simulated local assistant verified.");
+    }
+
+    private sealed class ModelFixture : System.Net.Http.HttpMessageHandler
+    {
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken token)
+        {
+            Require(request.RequestUri?.IsLoopback == true && request.RequestUri.Port == 11434, "Only the local model endpoint is used.");
+            using var json = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            Require(json.RootElement.GetProperty("prompt").GetString() == "sample" && !json.RootElement.TryGetProperty("images", out _),
+                "Text tasks do not send image pixels.");
+            return new System.Net.Http.HttpResponseMessage { Content = new System.Net.Http.StringContent("{\"response\":\"ok\"}") };
+        }
+    }
+
     private static void VerifyRecognitionEditor()
     {
         var control = new RecognitionControl();
@@ -435,6 +536,9 @@ internal static class CaptureUsabilitySmoke
         Require(((Canvas)control.FindName("WordMarks")).Children.Count == 1, "A low confidence word is marked on the source.");
         Render(control, "ocr-review", new Size(900, 510));
         var box = (TextBox)control.FindName("ResultBox");
+        box.Select(0,0);
+        Call(control, "Next_Click", control, new RoutedEventArgs());
+        Require(box.SelectedText == "makes", "Review selects the uncertain word for correction.");
         Require(!box.IsReadOnly && box.Text.Contains("SnapAnchor"), "Cached OCR opens immediately as editable text.");
         Call(control, "ReviewMasks_Click", control, new RoutedEventArgs());
         Require(((Border)control.FindName("Review")).Visibility == Visibility.Visible && !((Button)control.FindName("MaskCopy")).IsEnabled,
@@ -469,6 +573,14 @@ internal static class CaptureUsabilitySmoke
         Require(((Canvas)control.FindName("MaskCanvas")).Children.Count == 1 && ((Button)control.FindName("MaskCopy")).IsEnabled,
             "Review shows an email mask and enables copying.");
         Render(control, "ocr-masks", new Size(900, 570));
+        Set(control, "_chosen", 0);
+        Set(control, "_start", new Point(200, 140));
+        var moved = (Rect)Call(control, "DragBounds", new Point(-200, -200))!;
+        Require(moved.Left == 0 && moved.Top == 0, "Dragged masks stay inside the image.");
+        Call(control, "MaskDelete_Click", control, new RoutedEventArgs());
+        Require(!((Button)control.FindName("MaskCopy")).IsEnabled, "Removed masks cannot be copied.");
+        Call(control, "MaskUndo_Click", control, new RoutedEventArgs());
+        Require(((Button)control.FindName("MaskCopy")).IsEnabled, "Mask undo restores the removed area.");
         ((Button)control.FindName("MaskUndo")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Require(!((Button)control.FindName("MaskCopy")).IsEnabled, "Undoing the last mask disables masked output.");
         host.Close();

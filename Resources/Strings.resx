@@ -1745,4 +1745,63 @@ You can review the local diagnostic log in Preferences &gt; About.</value></data
   <data name="Ctrl + wheel" xml:space="preserve"><value>Ctrl + wheel</value></data>
   <data name="Quick actions" xml:space="preserve"><value>Quick actions</value></data>
   <data name="Hold Ctrl and scroll to enlarge for annotation" xml:space="preserve"><value>Hold Ctrl and scroll to enlarge for annotation</value></data>
+  <data name="↑ ↓   Select     Enter   Run     Esc   Close" xml:space="preserve"><value>↑ ↓   Select     Enter   Run     Esc   Close</value></data>
+  <data name="Arrange pins" xml:space="preserve"><value>Arrange pins</value></data>
+  <data name="Check every page for missed details before sharing." xml:space="preserve"><value>Check every page for missed details before sharing.</value></data>
+  <data name="Choose a local model." xml:space="preserve"><value>Choose a local model.</value></data>
+  <data name="Collapse pins at the top edge until hovered" xml:space="preserve"><value>Collapse pins at the top edge until hovered</value></data>
+  <data name="Commands" xml:space="preserve"><value>Commands</value></data>
+  <data name="Copy after export" xml:space="preserve"><value>Copy after export</value></data>
+  <data name="Copy and pin" xml:space="preserve"><value>Copy and pin</value></data>
+  <data name="Copy link" xml:space="preserve"><value>Copy link</value></data>
+  <data name="Correct OCR text" xml:space="preserve"><value>Correct OCR text</value></data>
+  <data name="Ctrl+K" xml:space="preserve"><value>Ctrl+K</value></data>
+  <data name="Cursor halo" xml:space="preserve"><value>Cursor halo</value></data>
+  <data name="Describe image" xml:space="preserve"><value>Describe image</value></data>
+  <data name="Drag to mask or move. Drag the bottom-right corner to resize. Check for missed details." xml:space="preserve"><value>Drag to mask or move. Drag the bottom-right corner to resize. Check for missed details.</value></data>
+  <data name="Export" xml:space="preserve"><value>Export</value></data>
+  <data name="Export studio" xml:space="preserve"><value>Export studio</value></data>
+  <data name="For screen and region recording only" xml:space="preserve"><value>For screen and region recording only</value></data>
+  <data name="Format" xml:space="preserve"><value>Format</value></data>
+  <data name="Frame" xml:space="preserve"><value>Frame</value></data>
+  <data name="Image too large" xml:space="preserve"><value>Image too large</value></data>
+  <data name="Index new screenshots locally for text search" xml:space="preserve"><value>Index new screenshots locally for text search</value></data>
+  <data name="Join" xml:space="preserve"><value>Join</value></data>
+  <data name="Local assistant" xml:space="preserve"><value>Local assistant</value></data>
+  <data name="Mask sensitive text" xml:space="preserve"><value>Mask sensitive text</value></data>
+  <data name="Masks on this page: {0}. Preview all pages before export." xml:space="preserve"><value>Masks on this page: {0}. Preview all pages before export.</value></data>
+  <data name="Maximum width (px)" xml:space="preserve"><value>Maximum width (px)</value></data>
+  <data name="Next uncertain word (F8)" xml:space="preserve"><value>Next uncertain word (F8)</value></data>
+  <data name="Ocean gradient" xml:space="preserve"><value>Ocean gradient</value></data>
+  <data name="Ollama model" xml:space="preserve"><value>Ollama model</value></data>
+  <data name="Only the text below goes to the local model." xml:space="preserve"><value>Only the text below goes to the local model.</value></data>
+  <data name="Original" xml:space="preserve"><value>Original</value></data>
+  <data name="PDF" xml:space="preserve"><value>PDF</value></data>
+  <data name="PNG" xml:space="preserve"><value>PNG</value></data>
+  <data name="Reached the image size limit" xml:space="preserve"><value>Reached the image size limit</value></data>
+  <data name="Recognized text is stored in local history. Private captures are excluded." xml:space="preserve"><value>Recognized text is stored in local history. Private captures are excluded.</value></data>
+  <data name="Remember workflow" xml:space="preserve"><value>Remember workflow</value></data>
+  <data name="Requires Ollama on this PC. Choose an installed model. Check the result before using it." xml:space="preserve"><value>Requires Ollama on this PC. Choose an installed model. Check the result before using it.</value></data>
+  <data name="Reset" xml:space="preserve"><value>Reset</value></data>
+  <data name="Review · {0}" xml:space="preserve"><value>Review · {0}</value></data>
+  <data name="Review joins" xml:space="preserve"><value>Review joins</value></data>
+  <data name="Run locally" xml:space="preserve"><value>Run locally</value></data>
+  <data name="Search commands" xml:space="preserve"><value>Search commands</value></data>
+  <data name="Select an image first" xml:space="preserve"><value>Select an image first</value></data>
+  <data name="Sends the original image to the local vision model." xml:space="preserve"><value>Sends the original image to the local vision model.</value></data>
+  <data name="Show Ctrl, Alt and Shift" xml:space="preserve"><value>Show Ctrl, Alt and Shift</value></data>
+  <data name="Show in folder" xml:space="preserve"><value>Show in folder</value></data>
+  <data name="Summarize text" xml:space="preserve"><value>Summarize text</value></data>
+  <data name="Translate on image" xml:space="preserve"><value>Translate on image</value></data>
+  <data name="Translate to Traditional Chinese" xml:space="preserve"><value>Translate to Traditional Chinese</value></data>
+  <data name="Translation rows do not match." xml:space="preserve"><value>Translation rows do not match.</value></data>
+  <data name="Trim rows" xml:space="preserve"><value>Trim rows</value></data>
+  <data name="Watermark" xml:space="preserve"><value>Watermark</value></data>
+  <data name="Window frame" xml:space="preserve"><value>Window frame</value></data>
+  <data name="Zoom original image" xml:space="preserve"><value>Zoom original image</value></data>
+  <data name="Use quick save folder" xml:space="preserve"><value>Use quick save folder</value></data>
+  <data name="Copy email address" xml:space="preserve"><value>Copy email address</value></data>
+  <data name="The model timed out. Try a shorter input or a smaller model." xml:space="preserve"><value>The model timed out. Try a shorter input or a smaller model.</value></data>
+  <data name="Model not found. Enter the name of an installed Ollama model." xml:space="preserve"><value>Model not found. Enter the name of an installed Ollama model.</value></data>
+  <data name="Cannot reach Ollama. Start it on this PC and try again." xml:space="preserve"><value>Cannot reach Ollama. Start it on this PC and try again.</value></data>
 </root>

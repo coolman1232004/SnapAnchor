@@ -40,6 +40,7 @@
             <WrapPanel x:Name="CaptureActions" Grid.Row="1" Margin="0,0,0,20">
                 <Button x:Name="CaptureButton" AutomationProperties.Name="Capture region" Click="CaptureButton_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,4"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarRecaptureIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,8,0"/><TextBlock x:Name="CaptureLabel" Text="Capture region"/><TextBlock x:Name="CaptureKeyLabel" Text="Print Screen" FontSize="11" Margin="12,2,0,0" Opacity="0.85"/></StackPanel></Button>
                 <Button x:Name="PinClipboardButton" AutomationProperties.Name="Pin clipboard" Click="PinButton_Click" Margin="0,0,8,4"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarPinIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,8,0"/><TextBlock Text="Pin clipboard"/><TextBlock x:Name="PinKeyLabel" Text="F3" FontSize="11" Margin="12,2,0,0" Foreground="{DynamicResource MutedBrush}"/></StackPanel></Button>
+                <Button Content="Commands" Click="Commands_Click" ToolTip="Ctrl+K" Style="{StaticResource QuietButtonStyle}" Margin="0,0,4,4"/>
                 <Button Content="More tools" Click="MoreTools_Click" Style="{StaticResource QuietButtonStyle}" Margin="0,0,0,4">
                     <Button.ContextMenu><ContextMenu>
                         <MenuItem Header="Private capture" Click="PrivateCapture_Click"/>
@@ -69,6 +70,7 @@
                     <TextBlock x:Name="PinManagerStatus" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4"/>
                 </WrapPanel>
                 <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+                    <Button Content="Arrange pins" Click="Arrange_Click" Margin="0,0,6,4"/>
                     <Button Content="Hide / show" Click="ToggleManagedPins_Click" Margin="0,0,6,4"/>
                     <Button Content="Link desktop" Click="BindPinGroupDesktop_Click" Margin="0,0,6,4"/>
                     <Button Content="Remove link" Click="ClearPinGroupDesktop_Click" Margin="0,0,6,4"/>

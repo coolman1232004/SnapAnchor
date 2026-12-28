@@ -160,6 +160,7 @@ public partial class CaptureOverlayWindow : Window
             _overlayHandle = new WindowInteropHelper(this).Handle;
             NativeMethods.SetWindowDisplayAffinity(_overlayHandle, NativeMethods.WdaExcludeFromCapture);
             _initialized = true;
+            UpdateCaptureOverflow(null);
             // Window rectangles only (milliseconds). UI Automation elements are
             // loaded lazily per hovered window — never a full-desktop tree walk.
             if (_settings.ShowElementDetection != false && !_colorPickerMode)
@@ -232,10 +233,11 @@ public partial class CaptureOverlayWindow : Window
     private void UpdateCaptureOverflow(string? activeTool)
     {
         // Keep the user's ordering. Only the factory layout has a curated shortlist.
-        ShowPrimary(_drawingButtons, 6, AnnotationToolbarCatalog.DefaultOrder,
+        var compact = !_settings.ShowAllCaptureTools && ActualWidth is > 0 and < 620;
+        ShowPrimary(_drawingButtons, compact ? 3 : 6, AnnotationToolbarCatalog.DefaultOrder,
             ["Rectangle", "Arrow", "Pencil", "Marker", "Blur", "Text"], activeTool);
-        ShowPrimary(_outputButtons, 5, CaptureToolbarCatalog.DefaultOrder,
-            ["Cancel", "Pin", "Save", "Copy", "OCR"], null);
+        ShowPrimary(_outputButtons, compact ? 3 : 5, CaptureToolbarCatalog.DefaultOrder,
+            compact ? ["Cancel", "Copy", "OCR"] : ["Cancel", "Pin", "Save", "Copy", "OCR"], null);
         MoreCaptureToolsButton.Visibility = _drawingButtons.Concat(_outputButtons).Any(b => b.Visibility == Visibility.Collapsed)
             ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -296,7 +298,48 @@ public partial class CaptureOverlayWindow : Window
             zoom.Click += (_, _) => SetEditZoom(_editZoom > 1 ? 1 : 3);
             menu.Items.Add(zoom);
         }
+        if (quick)
+        {
+            var quickActions = new MenuItem { Header = L("Quick actions"), InputGestureText = "Ctrl+K" };
+            quickActions.Click += (_, _) => OpenQuickActions();
+            menu.Items.Add(quickActions);
+            var studio = new MenuItem { Header = L("Export studio"), InputGestureText = "Ctrl+Shift+E" };
+            studio.Click += (_, _) => OpenStudio();
+            menu.Items.Add(studio);
+        }
         return menu;
+    }
+
+    private async void OpenQuickActions()
+    {
+        if (!EnsureSelection() || _captureActionRunning) return;
+        try
+        {
+            if (_editZoom > 1) SetEditZoom(1);
+            var snapshot = _annotationMode ? CaptureInlineEditor.SnapshotDocument().FlattenedImage : SelectedImage();
+            ShowOcrPanel();
+            _copyNextResult = false;
+            _recognizedRegion = SelectedPixelRegion();
+            var stamp = ++_ocrSession;
+            _ocrHistoryRecordId = null;
+            await CaptureRecognition.LoadImageAsync(snapshot, null, quickActions: true);
+            if (IsVisible && stamp == _ocrSession && OcrPanel.Visibility == Visibility.Visible)
+                CaptureRecognition.OpenActions();
+        }
+        catch (Exception ex) { if (IsVisible) CaptureRecognition.ShowMessage(ex.Message); }
+    }
+
+    private async void OpenStudio()
+    {
+        if (!EnsureSelection()) return;
+        await RunCaptureActionAsync(() =>
+        {
+            var image = _annotationMode ? CaptureInlineEditor.SnapshotDocument().FlattenedImage : SelectedImage();
+            var dialog = new ExportWindow([image], IsPrivate) { Owner = this };
+            dialog.ShowDialog();
+            if (dialog.Completed) FinishOutput();
+            return Task.CompletedTask;
+        });
     }
 
     private void MoreCaptureTools_Click(object sender, RoutedEventArgs e) => BuildCaptureMenu().IsOpen = true;
@@ -729,6 +772,7 @@ public partial class CaptureOverlayWindow : Window
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (_initialized) UpdateCaptureOverflow(_annotationMode ? CaptureInlineEditor.ActiveTool : null);
         PositionFloatingPanels();
         if (_recordingRunning || _recordingReviewRunning) PositionRecordingControls();
         if (_annotationMode)
@@ -1102,6 +1146,18 @@ public partial class CaptureOverlayWindow : Window
         if (!_recordingRunning && !_colorPickerMode && !_dragging && !_movingSelection && !_resizing &&
             _selection.Width >= 3 && _selection.Height >= 3)
         {
+            if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.K)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) OpenQuickActions();
+                return;
+            }
+            if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.E)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) OpenStudio();
+                return;
+            }
             if ((Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C) ||
                 (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Enter && e.OriginalSource is not Button))
             {

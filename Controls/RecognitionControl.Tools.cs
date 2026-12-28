@@ -38,6 +38,9 @@ public partial class RecognitionControl
             if (word.Confidence < 85 && WordMarks.Children.Count < 500)
                 Mark(word, Color.FromRgb(235, 151, 12), 70);
         }
+        var count = _locations.Count(x => x.Word.Confidence < 85);
+        ReviewNext.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ReviewNext.Content = LocalizationService.Format("Review · {0}", count);
         ConfidenceKey.Visibility = WordMarks.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HighlightWord();
     }
@@ -74,10 +77,50 @@ public partial class RecognitionControl
             {
                 ResultBox.Focus();
                 ResultBox.Select(offset, word.Text.Length);
-                ResultBox.ScrollToLine(ResultBox.GetLineIndexFromCharacterIndex(offset));
+                var line = ResultBox.GetLineIndexFromCharacterIndex(offset);
+                if (line >= 0) ResultBox.ScrollToLine(line);
                 e.Handled = true;
                 break;
             }
+    }
+
+    private void Inspect_Click(object sender, RoutedEventArgs e)
+    {
+        if (_image is not null) new ImageToolsWindow([_image], PrivateMode) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
+    private void Next_Click(object sender, RoutedEventArgs e)
+    {
+        var pending = _locations.Where(x => x.Word.Confidence < 85).ToList();
+        if (pending.Count == 0) return;
+        var offset = ResultBox.SelectionStart + ResultBox.SelectionLength;
+        var index = pending.FindIndex(x => x.Offset >= offset);
+        var (at, word) = pending[Math.Max(0, index)];
+        ResultBox.Focus();
+        ResultBox.Select(at, word.Text.Length);
+        var line = ResultBox.GetLineIndexFromCharacterIndex(at);
+        if (line >= 0) ResultBox.ScrollToLine(line);
+        if (_image is null || !IsVisible) return;
+        var x = Math.Max(0, word.X - 24);
+        var y = Math.Max(0, word.Y - 12);
+        var w = Math.Min(_image.PixelWidth - x, word.Width + 48);
+        var h = Math.Min(_image.PixelHeight - y, word.Height + 24);
+        if (w <= 0 || h <= 0) return;
+        var crop = new Image { Source = CaptureService.Crop(_image, new Int32Rect(x, y, w, h)),
+            Width = Math.Min(300, w * 3), MaxHeight = 105, Stretch = Stretch.Uniform };
+        var tip = new System.Windows.Controls.Primitives.Popup { PlacementTarget = ReviewNext,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, Child = crop, IsHitTestVisible = false, StaysOpen = true };
+        HideWordTip();
+        _wordTip = tip;
+        tip.IsOpen = true;
+    }
+
+    private System.Windows.Controls.Primitives.Popup? _wordTip;
+    private void HideWordTip()
+    {
+        if (_wordTip == null) return;
+        _wordTip.IsOpen = false;
+        _wordTip = null;
     }
 
     private void TextTools_Click(object sender, RoutedEventArgs e)
@@ -89,8 +132,57 @@ public partial class RecognitionControl
         menu.IsOpen = true;
     }
 
+    internal void OpenActions() => Commands_Click(this, new RoutedEventArgs());
+
+    private void Commands_Click(object sender, RoutedEventArgs e)
+    {
+        if (_image == null || ResultBox.IsReadOnly) return;
+        var text = ActionText().Trim();
+        var actions = new List<(string Label, Action Run)>();
+        if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^[^\s@]+@[^\s@]+\.[^\s@]+$", System.Text.RegularExpressions.RegexOptions.NonBacktracking))
+            actions.Add((L("Copy email address"), () => ClipboardWriter.SetText(text)));
+        if (TryGetWebUri(text, out var url))
+            actions.Add((L("Copy link"), () => ClipboardWriter.SetText(url.AbsoluteUri)));
+        if (!PrivateMode && text.Length is > 3 and < 260 && char.IsAsciiLetter(text[0]) &&
+            text[1] == ':' && text[2] == '\\' && !text.Contains('"') && !text.Any(char.IsControl))
+        {
+            try
+            {
+                var file = System.IO.Path.GetFullPath(text);
+                if (new System.IO.DriveInfo(file[..3]).DriveType == System.IO.DriveType.Fixed && System.IO.File.Exists(file))
+                    actions.Add((L("Show in folder"), () =>
+                    {
+                        var info = new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                        info.ArgumentList.Add("/select,");
+                        info.ArgumentList.Add(file);
+                        System.Diagnostics.Process.Start(info);
+                    }));
+            }
+            catch (Exception ex) when (ex is ArgumentException or System.IO.IOException or NotSupportedException) { }
+        }
+        if (_words.Any(w => w.Confidence < 85))
+            actions.Add((L("Next uncertain word (F8)"), () => Next_Click(this, e)));
+        if (text.Contains('\n')) actions.Add((L("Clean line breaks"), () => Clean_Click(this, e)));
+        if (text.Length > 0)
+        {
+            actions.Add((L("Copy"), () => Copy_Click(this, e)));
+            actions.Add((L("Translate text"), () => Translate_Click(this, e)));
+        }
+        actions.Add((L("Review masks"), () => ReviewMasks_Click(this, e)));
+        if (_words.Count > 0) actions.Add((L("Edit table"), () => Table_Click(this, e)));
+        actions.Add((L("Local assistant"), () => Assistant_Click(this, e)));
+        actions.Add((L("Export studio"), () => new ExportWindow([_image], PrivateMode) { Owner = Window.GetWindow(this) }.ShowDialog()));
+        try { CommandWindow.Choose(Window.GetWindow(this), actions); }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    private void Assistant_Click(object sender, RoutedEventArgs e)
+    {
+        if (_image is not null) new AssistantWindow(ActionText(), _image) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
     private void Translate_Click(object sender, RoutedEventArgs e) =>
-        new TranslationWindow(ActionText(), PrivateMode) { Owner = Window.GetWindow(this) }.ShowDialog();
+        new TranslationWindow(ActionText(), PrivateMode, _image, _words) { Owner = Window.GetWindow(this) }.ShowDialog();
 
     private void Clean_Click(object sender, RoutedEventArgs e)
     {

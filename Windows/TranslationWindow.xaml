@@ -23,6 +23,7 @@
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
             <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,0,0,6"/>
             <StackPanel Orientation="Horizontal">
+                <Button x:Name="Overlay" Content="Translate on image" Click="Overlay_Click" Margin="0,0,8,0" Visibility="Collapsed"/>
                 <Button Content="Copy" Click="Copy_Click"/>
                 <Button Content="Back" IsCancel="True" Margin="8,0"/>
             </StackPanel>

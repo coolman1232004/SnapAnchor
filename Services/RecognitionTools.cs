@@ -9,7 +9,7 @@ namespace SnapAnchor.Services;
 internal static class RecognitionTools
 {
     // OCR engines can return separate lines for each column. Reassemble physical rows first.
-    private static IEnumerable<List<RecognizedWord>> Rows(IEnumerable<RecognizedWord> words)
+    internal static IEnumerable<List<RecognizedWord>> Rows(IEnumerable<RecognizedWord> words)
     {
         var row = new List<RecognizedWord>();
         double centre = 0;

@@ -39,6 +39,10 @@ public partial class PreferencesView : UserControl
         if (HotkeyRunningAppsBox.Items.Count > 0) HotkeyRunningAppsBox.SelectedIndex = 0;
         foreach (var box in Hotkeys) box.SelectionChanged += (_, _) => ValidateHotkeys();
         LoadValues(_settings);
+        BorderWidthBox.TextChanged += (_, _) => UpdateDemo();
+        BorderColorBox.ValueChanged += (_, _) => UpdateDemo();
+        MaskColorBox.ValueChanged += (_, _) => UpdateDemo();
+        UpdateDemo();
         LocalizationService.Apply(this, _settings.UiLanguage);
         AccessibilityService.Apply(this);
         SizeChanged += (_, _) => UpdateToolbarLayout();
@@ -135,6 +139,10 @@ public partial class PreferencesView : UserControl
         if (ColorMagnifierHotkeyBox.SelectedIndex < 0) ColorMagnifierHotkeyBox.SelectedValue = "CtrlShiftC";
         OcrLanguageBox.SelectedValue = values.OcrLanguage;
         OcrOrientationBox.IsChecked = values.OcrDetectOrientation;
+        IndexBox.IsChecked = values.IndexNewCaptures;
+        AutoShadeBox.IsChecked = values.AutoShadePins;
+        HaloBox.IsChecked = values.RecordingPointerHalo;
+        ModifiersBox.IsChecked = values.RecordingModifiers;
         if (OcrLanguageBox.SelectedIndex < 0) OcrLanguageBox.SelectedIndex = 3;
         ShowAllCaptureToolsBox.IsChecked = values.ShowAllCaptureTools;
         ToolbarSizeBox.SelectedValue = ToolbarThemeService.Normalize(values.ToolbarSizeMode);
@@ -342,6 +350,10 @@ public partial class PreferencesView : UserControl
         _settings.ColorMagnifierHotkey = Selected(ColorMagnifierHotkeyBox, "CtrlShiftC");
         _settings.OcrLanguage = OcrLanguageBox.SelectedValue as string ?? "eng+chi_sim+chi_tra";
         _settings.OcrDetectOrientation = OcrOrientationBox.IsChecked == true;
+        _settings.IndexNewCaptures = IndexBox.IsChecked == true;
+        _settings.AutoShadePins = AutoShadeBox.IsChecked == true;
+        _settings.RecordingPointerHalo = HaloBox.IsChecked == true;
+        _settings.RecordingModifiers = ModifiersBox.IsChecked == true;
         _settings.SaveCaptureContext = SaveContextBox.IsChecked == true;
         _settings.ShowAllCaptureTools = ShowAllCaptureToolsBox.IsChecked == true;
         _settings.ToolbarSizeMode = ToolbarThemeService.Normalize(ToolbarSizeBox.SelectedValue as string);
@@ -473,6 +485,13 @@ public partial class PreferencesView : UserControl
     private static string Selected(System.Windows.Controls.ComboBox box, string fallback) => box.SelectedValue as string ?? fallback;
     internal bool ConfirmDiscardChanges() => !HasUnsavedChanges || MessageBox.Show(HostWindow,
         LocalizationService.Current("Discard unsaved settings changes?"), "SnapAnchor", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+
+    private void UpdateDemo()
+    {
+        BorderDemo.BorderThickness = new Thickness(Parse(BorderWidthBox.Text, 1, 12, 2));
+        if (ColorField.TryParse(BorderColorBox.Text, out var border)) BorderDemo.BorderBrush = new System.Windows.Media.SolidColorBrush(border);
+        if (ColorField.TryParse(MaskColorBox.Text, out var mask)) MaskDemo.Background = new System.Windows.Media.SolidColorBrush(mask);
+    }
 
     private void UpdateToolbarLayout()
     {

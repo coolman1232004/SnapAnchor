@@ -103,7 +103,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="Transparent"
                             BorderThickness="1"
-                            CornerRadius="4"
+                            CornerRadius="6"
                             Padding="{TemplateBinding Padding}"
                             SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -134,7 +134,7 @@
         <Setter Property="Background" Value="{DynamicResource ToolbarSurfaceBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ToolbarBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="CornerRadius" Value="9"/>
         <Setter Property="Padding" Value="{DynamicResource ToolbarFramePadding}"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="UseLayoutRounding" Value="True"/>

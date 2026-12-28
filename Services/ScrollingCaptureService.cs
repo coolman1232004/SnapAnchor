@@ -4,8 +4,9 @@ using System.Windows.Media.Imaging;
 
 namespace SnapAnchor.Services;
 
-internal sealed record ScrollingCaptureProgress(int FrameCount, int RejectedFrames, string Message);
-internal sealed record ScrollingCaptureResult(BitmapSource Image, int FrameCount, bool Cancelled, int RejectedFrames = 0, string StopReason = "Completed");
+internal sealed record ScrollingCaptureProgress(int FrameCount, int RejectedFrames, string Message, BitmapSource? Preview = null);
+internal sealed record ScrollingCaptureResult(BitmapSource Image, int FrameCount, bool Cancelled, int RejectedFrames = 0, string StopReason = "Completed", IReadOnlyList<JoinStrip>? Strips = null);
+internal sealed record JoinStrip(BitmapSource Image, int Overlap);
 
 internal static class ScrollingCaptureService
 {
@@ -27,6 +28,8 @@ internal static class ScrollingCaptureService
     {
         var previousPixels = PixelFrame.From(CaptureService.CaptureScreenRect(screenRegion));
         var segments = new List<PixelFrame> { previousPixels };
+        var strips = new List<JoinStrip>();
+        var extraBudget = 8 * 1024 * 1024;
         var frameCount = 1;
         var outputHeight = previousPixels.Height;
         var maximumHeight = MaximumHeight(previousPixels.Width);
@@ -40,7 +43,7 @@ internal static class ScrollingCaptureService
         var wheelDelta = -120 * Math.Clamp(settings.ScrollCaptureWheelClicks, 1, 20);
         var activeWheelDelta = wheelDelta;
 
-        progress?.Report(new ScrollingCaptureProgress(1, 0, LocalizationService.Current("Captured first frame")));
+        progress?.Report(new ScrollingCaptureProgress(1, 0, LocalizationService.Current("Captured first frame"), Thumbnail(segments)));
         for (var attempt = 1; frameCount < maxFrames && attempt < maxFrames * 2; attempt++)
         {
             if (cancellationToken.IsCancellationRequested || stopRequested?.Invoke() == true ||
@@ -100,13 +103,18 @@ internal static class ScrollingCaptureService
             cancellationToken.ThrowIfCancellationRequested();
             var addedRows = Math.Min(alignment.Shift, maximumHeight - outputHeight);
             if (addedRows <= 0) break;
-            segments.Add(currentPixels.Strip(currentPixels.Height - alignment.Shift, addedRows));
+            var start = currentPixels.Height - alignment.Shift;
+            var extra = Math.Min(Math.Min(start, 64), extraBudget / currentPixels.Stride);
+            extraBudget -= extra * currentPixels.Stride;
+            var saved = currentPixels.Strip(start - extra, addedRows + extra);
+            strips.Add(new JoinStrip(BuildImage([saved]), extra));
+            segments.Add(currentPixels.Strip(start, addedRows));
             outputHeight += addedRows;
             previousPixels = currentPixels;
             frameCount++;
             if (Math.Abs(activeWheelDelta) < Math.Abs(wheelDelta))
                 activeWheelDelta = Math.Sign(wheelDelta) * Math.Min(Math.Abs(wheelDelta), Math.Abs(activeWheelDelta) + 120);
-            progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames, LocalizationService.Format("Captured {0} frames", frameCount)));
+            progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames, LocalizationService.Format("Captured {0} frames", frameCount), Thumbnail(segments)));
             if (outputHeight >= maximumHeight)
             {
                 stopReason = "Reached the image size limit";
@@ -114,7 +122,45 @@ internal static class ScrollingCaptureService
             }
         }
 
-        return new ScrollingCaptureResult(BuildImage(segments), frameCount, cancelled, rejectedFrames, stopReason);
+        return new ScrollingCaptureResult(BuildImage(segments), frameCount, cancelled, rejectedFrames, stopReason, strips);
+    }
+
+    private static BitmapSource Thumbnail(List<PixelFrame> segments)
+    {
+        var width = segments[0].Width;
+        var height = segments.Sum(s => s.Height);
+        var scale = Math.Min(1, Math.Min(240d / width, 280d / height));
+        var w = Math.Max(1, (int)(width*scale));
+        var h = Math.Max(1, (int)(height*scale));
+        var pixels = new byte[w*h*4];
+        int offset = 0, index = 0;
+        for (int y = 0; y < h; y++)
+        {
+            var row = y * height / h;
+            while (row >= offset + segments[index].Height) offset += segments[index++].Height;
+            var part = segments[index];
+            for (int x = 0; x < w; x++)
+                Buffer.BlockCopy(part.Bytes, (row - offset)*part.Stride + x*part.Width/w*4, pixels, (y*w+x)*4, 4);
+        }
+        var result = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, w*4);
+        result.Freeze();
+        return result;
+    }
+
+    internal static BitmapSource Adjust(ScrollingCaptureResult capture, int[] trims)
+    {
+        var strips = capture.Strips!;
+        var first = capture.Image.PixelHeight - strips.Sum(s => s.Image.PixelHeight - s.Overlap);
+        if (first <= 0 || trims.Length != strips.Count) throw new ArgumentException(nameof(trims));
+        var frames = new List<PixelFrame> { PixelFrame.From(CaptureService.Crop(capture.Image, new Int32Rect(0,0,capture.Image.PixelWidth,first))) };
+        for (int i = 0; i < trims.Length; i++)
+        {
+            var frame = PixelFrame.From(strips[i].Image);
+            frames.Add(frame.Strip(trims[i], frame.Height - trims[i]));
+        }
+        if (frames.Sum(f => f.Height) > MaximumHeight(capture.Image.PixelWidth))
+            throw new InvalidOperationException(LocalizationService.Current("Reached the image size limit"));
+        return BuildImage(frames);
     }
 
     internal static BitmapSource StitchFrames(IReadOnlyList<BitmapSource> frames)

@@ -1,0 +1,26 @@
+<Window x:Class="SnapAnchor.Windows.JoinReviewWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Review joins" Width="760" Height="650" MinWidth="500" MinHeight="420" WindowStartupLocation="CenterScreen">
+ <Border Background="{DynamicResource PageBrush}" Padding="16" TextElement.Foreground="{DynamicResource TextBrush}">
+  <DockPanel>
+   <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+    <TextBlock Text="Review joins" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    <ComboBox x:Name="Joins" Width="115" Margin="18,0,12,0" SelectionChanged="SelectJoin" AutomationProperties.Name="Join"/>
+    <TextBlock Text="Trim rows" VerticalAlignment="Center"/>
+    <Slider x:Name="Trim" Minimum="0" Width="142" VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="Adjust" Margin="8,0"/>
+    <TextBlock x:Name="Count" VerticalAlignment="Center"/>
+   </WrapPanel>
+   <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+    <Button DockPanel.Dock="Right" x:Name="Accept" Content="Copy and pin" Click="Use_Click" Style="{StaticResource PrimaryButtonStyle}"/>
+    <Button DockPanel.Dock="Right" Content="Reset" Click="Reset_Click" Margin="8,0"/>
+    <Button DockPanel.Dock="Right" Content="Back" IsCancel="True"/>
+    <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap"/>
+   </DockPanel>
+   <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="{DynamicResource ThumbnailBrush}">
+    <Grid HorizontalAlignment="Center" VerticalAlignment="Top">
+     <Image x:Name="Preview" Stretch="Fill"/>
+     <Border x:Name="Guide" Height="1" Background="#F97316" VerticalAlignment="Top" IsHitTestVisible="False"/>
+    </Grid>
+   </ScrollViewer>
+  </DockPanel>
+ </Border>
+</Window>

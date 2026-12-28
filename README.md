@@ -52,6 +52,25 @@ Other useful capabilities include:
 
 Press **Print Screen**, drag a region and press **Enter** to copy. The toolbar moves above or beside the region when there is no space below it.
 
+## Working with 3.0
+
+| Where | Shortcut | Action |
+| --- | --- | --- |
+| Workspace | **Ctrl+K** | Search commands such as **Arrange pins**. Type a few words, then press **Enter**. |
+| Capture selection | **Ctrl+K** | Recognize the selected image and show relevant actions for the result. |
+| OCR review | **Ctrl+K** / **F8** | Find a tool or jump to the next low-confidence word and inspect a magnified crop. |
+| Capture selection or History | **Ctrl+Shift+E** | Open Export studio. In History, Ctrl-click several still images first to export a batch. |
+
+**Export studio** can resize images, frame them and add a watermark. Choose PNG, JPEG or WebP for separate files or PDF for one document with a page per screenshot. A History batch can contain up to 40 megapixels in total. With sensitive text masking enabled, review every page before exporting. OCR can miss details. Use **Review masks** in OCR to correct a mask by hand.
+
+**Remember export settings** saves one reusable preset, including the quick-save folder option and optional clipboard copy for a single image. Check the preview and press **Export** to write files. Private captures skip the saved watermark and start with quick-save and clipboard copy off.
+
+**Pins and recording** support arranging pins per monitor, snapping nearby pins together and optionally folding pins at the top edge. Scrolling capture lets you inspect and adjust individual joins. Optional recording guides show the pointer and held Ctrl, Alt and Shift keys. They skip window-only MP4 recordings.
+
+**History indexing** is off by default. When enabled, it runs OCR locally on new saved screenshots up to 16 megapixels and stores the text in History. Private captures bypass History. A busy queue may skip images. Turning indexing off leaves previously recognized text in place.
+
+**Local assistant** requires a separately installed Ollama service at `http://127.0.0.1:11434` and an installed local model. Enter its name in the assistant. Text tasks send the displayed text to this service when you choose **Run locally**. **Describe image** sends the original screenshot and requires a vision model. Use a trusted service with local models and check the result before sharing it.
+
 ## Download and install
 
 Use the [latest GitHub release](https://github.com/coolman1232004/SnapAnchor/releases/latest) for ready-to-run builds. Do not download the automatically generated source-code archive unless you intend to compile SnapAnchor yourself.
@@ -150,7 +169,7 @@ In **Settings**, type a setting name to narrow down the categories. **Restore de
 
 ### Optional translation
 
-**More → Translate text** opens a review window with the selected OCR text or the entire result. Translation requires a running [LibreTranslate-compatible service](https://docs.libretranslate.com/guides/api_usage/) with the desired language models. The installer includes no translation server or translation models. The initial endpoint is `http://127.0.0.1:5000/translate`. Change the destination language, review the text, then choose **Translate**. A remote HTTPS endpoint requires confirmation for every request. Only the text, translation parameters and any entered API key are sent. The image stays on the device. Private capture accepts only a loopback IP address. Use a local service you trust.
+**More → Translate text** opens a review window with the selected OCR text or the entire result. Translation requires a running [LibreTranslate-compatible service](https://docs.libretranslate.com/guides/api_usage/) with the desired language models. The installer includes no translation server or translation models. The initial endpoint is `http://127.0.0.1:5000/translate`. Change the destination language, review the text, then choose **Translate**. A remote HTTPS endpoint requires confirmation for every request. Only the text, translation parameters and any entered API key are sent. The image stays on the device. Private capture accepts only a loopback IP address. Use a local service you trust. To preview translated lines on the screenshot, keep the original OCR text intact and use a server that accepts an array of strings in the `q` field.
 
 On a focused pin, press **Ctrl+C** to copy selected OCR text or, with no text selected, the image. **Ctrl+S** saves the image. Use **E** to annotate, **C** to crop and **R** to recognize text or codes. Right-click to find the same actions and open **Pin options** for locking, thumbnails and click-through.
 

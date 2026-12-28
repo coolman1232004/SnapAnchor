@@ -57,7 +57,10 @@ public partial class CaptureOverlayWindow
             RecordingCountdownBadge.Visibility = Visibility.Collapsed;
             _settings.RecordingIncludeCursor = RecordingCursorBox.IsChecked == true;
             RecordingTimerText.Text = "00:00";
-            var result = _settings.RecordingFormat.Equals("MP4", StringComparison.OrdinalIgnoreCase)
+            ScreenRecordingResult result;
+            using (var guides = new RecordingGuides(screenRegion, _settings, () => _recordingPaused || _recordingStopRequested))
+            {
+                result = _settings.RecordingFormat.Equals("MP4", StringComparison.OrdinalIgnoreCase)
                 ? await CaptureMp4Async(screenRegion, _recordingCancellation.Token)
                 : await ScreenRecordingService.CaptureGifAsync(
                     screenRegion,
@@ -70,6 +73,7 @@ public partial class CaptureOverlayWindow
                         RecordingFrameText.Text = _recordingPaused ? L("Paused") : frames == 1 ? L("1 frame") : LocalizationService.Format("{0} frames", frames);
                     }),
                     _recordingCancellation.Token);
+            }
             if (_settings.RecordingFormat.Equals("MP4", StringComparison.OrdinalIgnoreCase))
             {
                 var reviewed = await ReviewAndTrimAsync(result, _recordingCancellation.Token);

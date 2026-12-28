@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.0.0]
+
+- Search workspace and OCR commands with Ctrl+K. Inspect uncertain words with F8, edit masks and preview translated lines over the source image.
+- Open Export studio with Ctrl+Shift+E for framed screenshots, watermarks, saved export settings, batch resizing, PNG, JPEG, WebP and multipage PDF.
+- Arrange visible pins by monitor, snap neighboring pins together and optionally collapse top-edge pins.
+- Preview scrolling captures, correct individual joins and optionally show the cursor halo and modifier keys when recording.
+- Optionally index new screenshots locally for history search. Use installed Ollama models for text cleanup, translation, summaries or image descriptions.
+
 ## [2.7.0]
 
 - Enlarge small selections for annotation with Ctrl + wheel, keep the original output resolution, access actions by right-click and place the toolbar beside tall regions.

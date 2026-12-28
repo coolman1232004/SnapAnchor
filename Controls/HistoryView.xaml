@@ -112,13 +112,17 @@
         <Border Grid.Row="3" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource NeutralBrush}" CornerRadius="9" BorderThickness="1" Padding="14,8,8,8" Margin="0,10,0,0">
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock x:Name="SelectionText" Text="Select a capture" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
-                <Button Grid.Column="1" x:Name="CombineButton" Visibility="Collapsed" Content="Compare / join" Style="{StaticResource PrimaryButtonStyle}" Click="Combine_Click"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding Visibility, ElementName=CombineButton}">
+                    <Button Content="Export studio" Margin="0,0,8,0" Click="Export_Click"/>
+                    <Button x:Name="CombineButton" Visibility="Collapsed" Content="Compare / join" Style="{StaticResource PrimaryButtonStyle}" Click="Combine_Click"/>
+                </StackPanel>
                 <StackPanel x:Name="SelectedActions" Grid.Column="1" Orientation="Horizontal" DataContext="{Binding SelectedItem, ElementName=HistoryList}" IsEnabled="False">
                     <StackPanel Orientation="Horizontal" Visibility="{Binding ActiveVisibility, FallbackValue=Visible}">
                         <Button x:Name="CopySelected" Click="Copy_Click" Tag="{Binding Id}" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,4,0" ToolTip="Copy (Ctrl+C)"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarCopyIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,7,0"/><TextBlock Text="Copy"/></StackPanel></Button>
                         <Button Click="Pin_Click" Tag="{Binding Id}" Style="{StaticResource QuietButtonStyle}" ToolTip="Pin"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarPinIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,7,0"/><TextBlock Text="Pin"/></StackPanel></Button>
                         <Button Click="Edit_Click" Tag="{Binding Id}" AutomationProperties.Name="{Binding EditLabel}" Style="{StaticResource QuietButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarPencilIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,7,0"/><TextBlock Text="{Binding EditLabel, FallbackValue=Edit}"/></StackPanel></Button>
                         <Button Tag="{Binding Id}" Click="Recognize_Click" IsEnabled="{Binding CanRecognize}" ToolTip="Recognize text and QR/barcodes" Style="{StaticResource QuietButtonStyle}"><Path Data="{StaticResource ToolbarOcrIcon}" Style="{StaticResource ToolbarIconPathStyle}"/></Button>
+                        <Button Content="Export" IsEnabled="{Binding CanRecognize}" Click="Export_Click" Style="{StaticResource QuietButtonStyle}" ToolTip="Export studio"/>
                         <Button Content="More" Click="OpenItemMenu_Click" Style="{StaticResource QuietButtonStyle}" AutomationProperties.Name="More capture actions">
                             <Button.ContextMenu><ContextMenu>
                                 <MenuItem Header="Preview" InputGestureText="Space" Click="Preview_Click" Tag="{Binding Id}"/>

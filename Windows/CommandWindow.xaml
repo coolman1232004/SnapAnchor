@@ -1,0 +1,13 @@
+<Window x:Class="SnapAnchor.Windows.CommandWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Commands" Width="520" Height="450" MinWidth="360" MinHeight="300"
+ WindowStartupLocation="CenterOwner" PreviewKeyDown="KeyPressed" ShowInTaskbar="False">
+ <Border Padding="16" Background="{DynamicResource PageBrush}" TextElement.Foreground="{DynamicResource TextBrush}">
+  <DockPanel>
+   <TextBox DockPanel.Dock="Top" x:Name="Query" AutomationProperties.Name="Search commands" FontSize="16" Style="{StaticResource AppTextBoxStyle}" TextChanged="Filter" Margin="0,0,0,12"/>
+   <TextBlock DockPanel.Dock="Bottom" Margin="0,10,0,0" Text="↑ ↓   Select     Enter   Run     Esc   Close" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+   <ListBox x:Name="Results" BorderThickness="0" Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" MouseLeftButtonUp="Select_Click" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+    <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Padding="10,8" FontSize="15"/></DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
+  </DockPanel>
+ </Border>
+</Window>

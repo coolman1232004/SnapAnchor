@@ -69,6 +69,17 @@ public sealed class AppSettings
     public bool SaveCaptureContext { get; set; }
     public int HistoryLimit { get; set; } = 200;
     public string OcrLanguage { get; set; } = "eng+chi_sim+chi_tra";
+    public bool IndexNewCaptures { get; set; }
+    public bool AutoShadePins { get; set; }
+    public bool RecordingPointerHalo { get; set; }
+    public bool RecordingModifiers { get; set; }
+    public int ExportFrame { get; set; }
+    public int ExportWidthIndex { get; set; }
+    public int ExportFormatIndex { get; set; }
+    public string ExportWatermark { get; set; } = "";
+    public bool ExportMask { get; set; }
+    public bool ExportToQuickFolder { get; set; }
+    public bool ExportCopy { get; set; }
     public bool OcrAutoCopy { get; set; }
     public bool OcrDetectOrientation { get; set; } = true;
     public bool CorrectHdrColors { get; set; } = true;

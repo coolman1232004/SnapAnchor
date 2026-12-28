@@ -56,6 +56,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         DpiLayoutService.Attach(this);
         _settings = SettingsService.Load();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.K || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+            e.Handled = true;
+            if (!e.IsRepeat) Commands_Click(this, e);
+        };
         RefreshDefinitions();
         RefreshDashboard();
         LocalizationService.Apply(this, _settings.UiLanguage);
@@ -357,6 +363,9 @@ public partial class MainWindow : Window
         (page switch { "pins" => PinsNavigation, "history" => HistoryNavigation, "settings" => SettingsNavigation, _ => WorkspaceNavigation }).IsChecked = true;
         _navigationReady = true;
         _page = page;
+        if (IsVisible && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+            PageLayout.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.78, 1, TimeSpan.FromMilliseconds(130))
+            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
         PinsPane.Visibility = page == "pins" ? Visibility.Visible : Visibility.Collapsed;
         PageHost.Visibility = page == "pins" ? Visibility.Collapsed : Visibility.Visible;
         CaptureActions.Visibility = page == "settings" ? Visibility.Collapsed : Visibility.Visible;
@@ -391,6 +400,34 @@ public partial class MainWindow : Window
             _historyView.ConfigureWorkspace(page == "workspace");
             PageHost.Content = _historyView;
         }
+    }
+
+    private void Arrange_Click(object sender, RoutedEventArgs e) => PinnedImageWindow.ArrangePins();
+
+    private void Commands_Click(object sender, RoutedEventArgs e)
+    {
+        var commands = new List<(string Label, Action Run)>
+        {
+            (L("Capture region"), () => StartCapture()),
+            (L("Private capture"), () => StartCapture(CaptureCompletionMode.Private)),
+            (L("Continuous capture"), () => StartCapture(CaptureCompletionMode.Continuous)),
+            (L("Repeat last region"), RepeatLastRegion),
+            (L("Draw on screen"), () => StartCapture(CaptureCompletionMode.FullScreenDraw)),
+            (L("Record region"), () => StartCapture(CaptureCompletionMode.RecordOnSelection)),
+            (L("Colour picker"), () => StartCapture(CaptureCompletionMode.ColorPicker)),
+            (L("Pin clipboard"), PinClipboard),
+            (L("Arrange pins"), PinnedImageWindow.ArrangePins),
+            (L("Hide / show"), PinnedImageWindow.ToggleAllVisibility),
+            (L("Whiteboard"), () => OpenWhiteboard(false)),
+            (L("Settings"), () => SettingsNavigation.IsChecked = true),
+            (L("Search captures"), () => { HistoryNavigation.IsChecked = true; if (_page == "history") _historyView?.FocusSearch(); })
+        };
+        if ((_page is "workspace" or "history") && _historyView != null)
+        {
+            commands.Insert(0, (L("Export studio"), _historyView.ExportSelected));
+            commands.Insert(1, (L("Recognize text"), _historyView.ScanSelected));
+        }
+        CommandWindow.Choose(this, commands);
     }
 
     private void MoreTools_Click(object sender, RoutedEventArgs e)

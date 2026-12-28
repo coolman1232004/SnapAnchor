@@ -14,6 +14,8 @@ internal static class HistoryService
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnapAnchor", "History");
     private static string IndexPath => Path.Combine(Root, "history.json");
 
+    private static long _revision;
+    internal static long Revision => Interlocked.Read(ref _revision);
     public static string HistoryDirectory => Root;
 
     private static BitmapSource Frozen(BitmapSource image)
@@ -28,7 +30,12 @@ internal static class HistoryService
     {
         var frozen = Frozen(image);
         var context = contextImage is null ? null : Frozen(contextImage);
-        return PersistenceQueue.Run(() => Add(frozen, sourceRegion, context, sourceKind));
+        return PersistenceQueue.Run(() =>
+        {
+            var record = Add(frozen, sourceRegion, context, sourceKind);
+            if (sourceKind != "OCR") QueueIndex(record.Id, record.FileName);
+            return record;
+        });
     }
 
     public static Task<CaptureRecord> AddRecordingAsync(BitmapSource preview, string mediaPath, TimeSpan duration, int frameCount)
@@ -335,6 +342,51 @@ internal static class HistoryService
         return File.Exists(path) ? path : null;
     }
 
+    // Queue only identifiers, never full screenshots. Manual OCR and newer edits take priority.
+    private static readonly System.Threading.Channels.Channel<(string Id, string File)> Pending =
+        System.Threading.Channels.Channel.CreateBounded<(string, string)>(new System.Threading.Channels.BoundedChannelOptions(64)
+        { SingleReader = true, FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest });
+    private static readonly Lazy<Task> IndexWorker = new(() => Task.Run(IndexAsync));
+
+    private static void QueueIndex(string id, string file)
+    {
+        if (!SettingsService.Read(s => s.IndexNewCaptures)) return;
+        _ = IndexWorker.Value;
+        Pending.Writer.TryWrite((id, file));
+    }
+
+    private static async Task IndexAsync()
+    {
+        await foreach (var (id, file) in Pending.Reader.ReadAllAsync())
+        {
+            try
+            {
+                if (!SettingsService.Read(s => s.IndexNewCaptures)) continue;
+                var record = Find(id);
+                if (record == null || record.FileName != file || record.IsDeleted || record.IsRecording ||
+                    !string.IsNullOrEmpty(record.RecognizedText) || (long)record.Width * record.Height > 16000000) continue;
+                var result = await RecognitionService.RecognizeAsync(LoadImage(record), SettingsService.Read(s => s.OcrLanguage));
+                if (result.HasContent) await PersistenceQueue.Run(() => CommitIndex(id, file, result));
+            }
+            catch (Exception ex) { DiagnosticsService.Log("history-index", "Could not index a capture.", ex); }
+        }
+    }
+
+    internal static void CommitIndex(string id, string file, RecognitionResult result)
+    {
+        lock (Sync)
+        {
+            if (!SettingsService.Read(s => s.IndexNewCaptures)) return;
+            var state = LoadState();
+            var record = state.Records.FirstOrDefault(r => r.Id == id && r.FileName == file && !r.IsDeleted);
+            if (record == null || !string.IsNullOrEmpty(record.RecognizedText) || !string.IsNullOrEmpty(record.BarcodeText)) return;
+            record.RecognizedText = result.Text;
+            record.BarcodeText = result.BarcodeText;
+            record.BarcodeFormat = result.BarcodeFormat;
+            SaveState(state);
+        }
+    }
+
     public static void UpdateRecognition(string id, string recognizedText, string barcodeText, string barcodeFormat)
     {
         lock (Sync)
@@ -378,6 +430,7 @@ internal static class HistoryService
             record.BaseFileName = revision + "_base.png";
             record.AnnotationFileName = revision + ".annotations.json";
             record.FileName = revision + ".png";
+            record.RecognizedText = record.BarcodeText = record.BarcodeFormat = "";
             record.Width = flattenedImage.PixelWidth;
             record.Height = flattenedImage.PixelHeight;
             CaptureService.SavePng(baseImage, Path.Combine(Root, record.BaseFileName));
@@ -386,6 +439,7 @@ internal static class HistoryService
             AtomicFileService.WriteJson(Path.Combine(Root, record.AnnotationFileName), document);
             if (sourceKind is not null) record.SourceKind = sourceKind;
             SaveState(state);
+            QueueIndex(id, record.FileName);
             CleanupRevisions(state, record.Id);
         }
     }
@@ -497,6 +551,7 @@ internal static class HistoryService
     private static void SaveState(CaptureHistoryState state)
     {
         AtomicFileService.WriteJson(IndexPath, state);
+        Interlocked.Increment(ref _revision);
     }
 
     private static void Trim(CaptureHistoryState state, int requestedLimit)
