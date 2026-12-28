@@ -80,13 +80,16 @@ public partial class PinnedImageWindow : Window
     private Point? _textSelectionToolbarPosition;
     private readonly bool _enableSelectableTextOnLoad;
     private PinnedAnnotationOverlayWindow? _annotationOverlay;
+    private System.Drawing.Rectangle? _preRecognitionBounds;
 
     public PinnedImageWindow(BitmapSource source, bool startEditing = false, string? groupName = null, string? backgroundMode = null,
         string? historyRecordId = null, bool applyTextSelectableDefault = true,
         System.Drawing.Rectangle? initialScreenPixelBounds = null)
     {
+        ApplicationThemeService.EnsureResources(this);
         InitializeComponent();
         _settings = SettingsService.Load();
+        ToolbarThemeService.ApplyTo(Resources, _settings.ToolbarSizeMode);
         _baseSource = _source = source;
         _startEditing = startEditing;
         _groupName = groupName ?? _settings.CurrentPinGroup;
@@ -633,10 +636,28 @@ public partial class PinnedImageWindow : Window
     public void BeginRecognitionMode()
     {
         if (_inlineMode != "None") return;
-        BeginInlineMode("Recognize", 176);
+        var cached = ReferenceEquals(_recognizedTextSource, _source) ? _selectableTextResult : null;
+        BeginInlineMode("Recognize", 260);
+        FitRecognitionEditor();
         InlineRecognition.Visibility = Visibility.Visible;
-        _ = InlineRecognition.LoadImageAsync(_source);
+        _ = InlineRecognition.LoadImageAsync(_source, cached);
         InlineRecognition.Focus();
+    }
+
+    private void FitRecognitionEditor()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero || !NativeMethods.GetWindowRect(handle, out var bounds)) return;
+        // BeginInlineMode has already added space to Height; preserve the
+        // original image window height when the text editor closes.
+        var dpi = VisualTreeHelper.GetDpi(this);
+        _preRecognitionBounds = new System.Drawing.Rectangle(bounds.Left, bounds.Top, bounds.Width, (int)Math.Round(_normalHeight * dpi.DpiScaleY));
+        var work = DisplayTopologyService.WorkingAreaForWindowPixels(handle);
+        var width = Math.Min(Math.Max(bounds.Width, (int)Math.Round(640 * dpi.DpiScaleX)), Math.Max(1, work.Width - 24));
+        var height = Math.Min(Math.Max(bounds.Height, (int)Math.Round(440 * dpi.DpiScaleY)), Math.Max(1, work.Height - 24));
+        var left = Math.Clamp(bounds.Left, work.Left + 12, Math.Max(work.Left + 12, work.Right - width - 12));
+        var top = Math.Clamp(bounds.Top, work.Top + 12, Math.Max(work.Top + 12, work.Bottom - height - 12));
+        NativeMethods.SetWindowPos(handle, IntPtr.Zero, left, top, width, height, NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
     }
 
     private void BeginInlineMode(string mode, double toolbarHeight)
@@ -746,6 +767,13 @@ public partial class PinnedImageWindow : Window
         InlineRecognition.Visibility = Visibility.Collapsed;
         ShowImageSurface();
         Height = Math.Max(60, _normalHeight);
+        if (_preRecognitionBounds is { } bounds)
+        {
+            _preRecognitionBounds = null;
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero)
+                NativeMethods.SetWindowPos(handle, IntPtr.Zero, bounds.Left, bounds.Top, bounds.Width, bounds.Height, NativeMethods.SwpNoZOrder | NativeMethods.SwpNoActivate);
+        }
         _inlineMode = "None";
         Focus();
     }
@@ -877,7 +905,7 @@ public partial class PinnedImageWindow : Window
             var files = await ExportTargetsAsync(directory, Targets().ToList(), forcePng: true);
             var dropList = new System.Collections.Specialized.StringCollection();
             dropList.AddRange(files.ToArray());
-            Clipboard.SetFileDropList(dropList);
+            ClipboardWriter.SetFileDropList(dropList);
         }
         catch (Exception ex) { ReportPersistenceError(ex); }
     }
@@ -1144,6 +1172,21 @@ public partial class PinnedImageWindow : Window
         dialog.PrintVisual(image, "SnapAnchor image");
     }
 
+    private bool HasSelectedPinText => _textSelectable && !string.IsNullOrWhiteSpace(SelectedRecognizedText());
+
+    private void CopyPinImage(BitmapSource image)
+    {
+        try
+        {
+            ClipboardWriter.SetImage(image);
+            ShowPinStatus(L("Copied"));
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            ShowPinStatus(L("Could not copy capture"));
+        }
+    }
+
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (TitleEditor.Visibility == Visibility.Visible) return;
@@ -1152,10 +1195,31 @@ public partial class PinnedImageWindow : Window
             if (e.Key == Key.Escape) ExitInlineMode();
             return;
         }
-        if (_textSelectable && e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
-            !string.IsNullOrWhiteSpace(SelectedRecognizedText()))
+        if (_textSelectable && e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
         {
-            CopySelectedText();
+            SelectAllRecognizedText();
+            e.Handled = true;
+            return;
+        }
+        if (_textSelectable && e.Key == Key.C && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            CopyRecognizedText(_selectableTextResult?.Text?.Trim());
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C)
+        {
+            if (!e.IsRepeat)
+            {
+                if (HasSelectedPinText) CopySelectedText();
+                else CopyPinImage(_source);
+            }
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S)
+        {
+            if (!e.IsRepeat) SaveBitmap(_source, applyOutputEffects: true);
             e.Handled = true;
             return;
         }
@@ -1180,7 +1244,7 @@ public partial class PinnedImageWindow : Window
             case Key.Space: Topmost = !Topmost; break;
             case Key.Delete: foreach (var pin in Targets().ToArray()) pin.Close(); break;
             case Key.E: BeginEditMode(); break;
-            case Key.C: BeginCropMode(); break;
+            case Key.C when Keyboard.Modifiers == ModifierKeys.None: BeginCropMode(); break;
             case Key.R: BeginRecognitionMode(); break;
             case Key.F5: RefreshScreenshot(); break;
             case Key.F2: BeginTitleEdit(); break;

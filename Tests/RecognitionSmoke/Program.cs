@@ -21,6 +21,9 @@ internal static class Program
     [STAThread]
     private static async Task<int> Main(string[] args)
     {
+        // Keep render assertions meaningful in disconnected desktop/CI sessions.
+        AppContext.SetSwitch("Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable", true);
+        RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         var isolation = Path.Combine(Path.GetTempPath(), $"snapanchor-smoke-state-{Guid.NewGuid():N}");
         Environment.SetEnvironmentVariable("SNAPANCHOR_SETTINGS_ROOT", Path.Combine(isolation, "settings"));
         Environment.SetEnvironmentVariable("SNAPANCHOR_SESSION_ROOT", Path.Combine(isolation, "session"));
@@ -41,6 +44,7 @@ internal static class Program
     private static async Task<int> RunAsync(string[] args)
     {
         if (args.Contains("--workspace-ui", StringComparer.Ordinal)) return RunSta(WorkspaceUiSmoke.Run);
+        if (args.Contains("--capture-usability", StringComparer.Ordinal)) return RunSta(CaptureUsabilitySmoke.Run);
         if ((Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? string.Empty).Contains("AnnotationQa", StringComparison.OrdinalIgnoreCase))
             return RunAnnotationQa();
 
@@ -48,7 +52,7 @@ internal static class Program
         if (args.Contains("--optimizations", StringComparer.Ordinal)) return 0;
         if (args.Contains("--recording", StringComparer.Ordinal)) { await OptimizationSmoke.RunRecordingAsync(); return 0; }
         LocalizationSmoke.Run();
-        CompatibilitySmoke.Run(CreatePatternImage);
+        CompatibilitySmoke.Run(CreatePatternImage, args.Contains("--skip-screen-read", StringComparer.Ordinal));
         UpdateUiSmoke.Run();
         SettingsMigrationSmoke.Run();
         ElementDetectionSmoke.Run();
@@ -93,6 +97,10 @@ internal static class Program
         var textImage = CreateTextImage("SNAPANCHOR OCR TEST 2026");
         var textResult = await RecognitionService.RecognizeAsync(textImage, "eng");
         Console.WriteLine($"OCR: {textResult.Text.Replace(Environment.NewLine, " | ")} ERROR: {textResult.ErrorMessage}");
+        if (!textResult.Text.Contains("2026") || !textResult.RecognizedWords.Any(w => w.Text == "2026")) return 91;
+        var digits = await RecognitionService.RecognizeAsync(CreateTextImage("1234.56"), "numbers");
+        Console.WriteLine($"OCR: numeric {digits.Text}");
+        if (!digits.Text.Contains("1234.56")) return 92;
         if (!textResult.Text.Contains("SNAPANCHOR", StringComparison.OrdinalIgnoreCase)) return 2;
         if (textResult.RecognizedWords.Count == 0 ||
             textResult.RecognizedWords.Any(word => word.Width <= 0 || word.Height <= 0 || word.X < 0 || word.Y < 0)) return 50;
@@ -879,7 +887,7 @@ internal static class Program
                 .Select(button => button.Tag as string)
                 .ToArray();
             var palette = (StackPanel)editor.FindName("ColorPalettePanel");
-            var swatches = palette.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Single().Children.OfType<Button>().Count();
+            var swatches = ((System.Windows.Controls.Primitives.UniformGrid)editor.FindName("PaletteGrid")).Children.OfType<Button>().Count();
             var shapeProperties = (StackPanel)editor.FindName("ShapeOptionsPanel");
             var arrowProperties = (StackPanel)editor.FindName("ArrowOptionsPanel");
             var textToolButton = (Button)editor.FindName("TextToolButton");
@@ -889,7 +897,7 @@ internal static class Program
             var defaultsMatch = defaults.AnnotationToolbarOrder.SequenceEqual(
                     new[] { "Rectangle", "Ellipse", "Arrow", "Line", "Pencil", "Marker", "Blur", "Text", "Number", "Callout", "Eraser", "Magnify" }) &&
                 defaults.AnnotationToolbarEnabled.SequenceEqual(
-                    new[] { "Rectangle", "Ellipse", "Arrow", "Line", "Pencil", "Marker", "Blur", "Text", "Number", "Eraser" }) &&
+                    new[] { "Rectangle", "Ellipse", "Arrow", "Line", "Pencil", "Marker", "Blur", "Text", "Number", "Eraser", "Magnify" }) &&
                 defaults.CaptureToolbarOrder.SequenceEqual(
                     new[] { "Cancel", "Pin", "Save", "Copy", "PinThumbnail", "QuickSave", "LongCapture", "Record", "OCR", "Recapture" }) &&
                 defaults.CaptureToolbarEnabled.SequenceEqual(new[] { "Cancel", "Pin", "Save", "Copy", "OCR", "LongCapture" }) &&
@@ -904,7 +912,7 @@ internal static class Program
                 .Select(button => button.Tag as string)
                 .ToArray();
             return defaultsMatch && customVisibleTags.SequenceEqual(new[] { "Magnify", "Text" }) &&
-                swatches == 20 && ((StackPanel)editor.FindName("TextOptionsPanel")).Visibility == Visibility.Visible &&
+                swatches == 20 && ((Panel)editor.FindName("TextOptionsPanel")).Visibility == Visibility.Visible &&
                 ((StackPanel)editor.FindName("ShapeOptionsPanel")).Visibility == Visibility.Collapsed &&
                 textToolButton.Width == 26 && textToolButton.Height == 26 && textToolButton.Padding == new Thickness(3) &&
                 textToolButton.Margin == new Thickness(2, 0, 2, 0) &&
@@ -939,7 +947,7 @@ internal static class Program
         {
             var overlay = new CaptureOverlayWindow(CreatePatternImage(320, 180));
             overlay.ApplyCaptureToolbarConfiguration(["OCR", "Recapture", "Copy"], ["OCR", "Recapture"]);
-            var panel = (StackPanel)overlay.FindName("CaptureActionPanel");
+            var panel = (Panel)overlay.FindName("CaptureActionPanel");
             var allTags = panel.Children.OfType<Button>().Select(button => button.Tag as string).ToArray();
             var visibleTags = panel.Children.OfType<Button>()
                 .Where(button => button.Visibility == Visibility.Visible)
@@ -1062,12 +1070,15 @@ internal static class Program
             };
             overlayType.GetMethod("Window_MouseLeftButtonUp", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .Invoke(overlay, [overlay, up]);
+            overlay.UpdateLayout();
             var toolbarTop = Canvas.GetTop(actionBar);
             var adjustedSelection = overlay.CurrentSelection;
-            // Preferred gap under the selection is ~2px (snug attachment).
+            // Leave the bottom resize handle fully accessible without detaching the toolbar.
+            var bottomHandle = (FrameworkElement)overlay.FindName("HandleS");
+            var handleBottom = Canvas.GetTop(bottomHandle) + bottomHandle.ActualHeight;
             var returnedBelowSelection = actionBar.Visibility == Visibility.Visible &&
-                toolbarTop >= adjustedSelection.Bottom + 1 && toolbarTop <= adjustedSelection.Bottom + 4;
-            Console.WriteLine($"CAPTURE RESIZE TOOLBAR PROBE: hidden={hiddenWhileDragging}, visible={actionBar.Visibility}, top={toolbarTop:N1}, expected={adjustedSelection.Bottom + 2:N1}");
+                bottomHandle.ActualHeight > 0 && toolbarTop > handleBottom && toolbarTop <= adjustedSelection.Bottom + 12;
+            Console.WriteLine($"CAPTURE RESIZE TOOLBAR PROBE: hidden={hiddenWhileDragging}, visible={actionBar.Visibility}, top={toolbarTop:N1}, handle bottom={handleBottom:N1}");
             overlay.Close();
             return hiddenWhileDragging && returnedBelowSelection;
         });
@@ -1356,7 +1367,7 @@ internal static class Program
                 ShowActivated = false,
                 Opacity = 0
             };
-            var captureActions = (StackPanel)overlay.FindName("CaptureActionPanel");
+            var captureActions = (Panel)overlay.FindName("CaptureActionPanel");
             var actionsBeforeAnnotation = captureActions.Children.OfType<Button>()
                 .Where(button => button.Visibility == Visibility.Visible)
                 .Select(button => button.Tag as string)
@@ -1370,7 +1381,7 @@ internal static class Program
                 .ToArray();
             var captureUndo = (Button)overlay.FindName("CaptureUndoButton");
             var captureRedo = (Button)overlay.FindName("CaptureRedoButton");
-            var annotationHistoryEnabled = captureUndo.IsEnabled && captureRedo.IsEnabled;
+            var emptyHistoryMuted = !captureUndo.IsEnabled && !captureRedo.IsEnabled;
             var result = (
                 overlay.IsDrawingInline,
                 overlay.CurrentSelection,
@@ -1381,7 +1392,7 @@ internal static class Program
                     actionsBeforeAnnotation.SequenceEqual(actionsDuringAnnotation) &&
                     ((StackPanel)overlay.FindName("AnnotationHistoryPanel")).Visibility == Visibility.Visible &&
                     overlay.FindName("AnnotationFinishButton") is null &&
-                    annotationHistoryEnabled &&
+                    emptyHistoryMuted &&
                     ((Border)editor.FindName("PrimaryToolbarFrame")).Visibility == Visibility.Collapsed &&
                     ((Border)editor.FindName("PropertiesToolbarFrame")).Visibility == Visibility.Visible);
             overlay.Close();
@@ -1416,7 +1427,13 @@ internal static class Program
             var context = CreatePatternImage(320, 180);
             var region = new Int32Rect(40, 30, 120, 80);
             var result = CaptureService.Crop(context, region);
+            var preferences = SettingsService.Load();
+            if (new AppSettings().SaveCaptureContext) return 89;
+            preferences.SaveCaptureContext = true;
+            SettingsService.Save(preferences);
             var contextRecord = HistoryService.Add(result, region, context, "Pinned");
+            preferences.SaveCaptureContext = false;
+            SettingsService.Save(preferences);
             var refreshablePin = RunSta(() =>
             {
                 var pin = new PinnedImageWindow(result, historyRecordId: contextRecord.Id) { ShowActivated = false, Opacity = 0 };
@@ -1436,6 +1453,8 @@ internal static class Program
             if (HistoryService.List().All(record => record.Id != contextRecord.Id)) return 38;
             var fullRecord = HistoryService.Add(context, new Int32Rect(0, 0, 320, 180), context, "Edited");
             if (fullRecord.HasContext) return 21;
+            var limited = HistoryService.Add(result, region, context, "Copied");
+            if (limited.HasContext || limited.SourceRegion?.X != region.X || Directory.EnumerateFiles(historyRoot, "*_context.jpg").Count() != 1) return 85;
             if (Environment.GetEnvironmentVariable("SNAPANCHOR_RENDER_LAYOUT") == "1")
                 CaptureService.SavePng(contextPreview, Path.Combine(AppContext.BaseDirectory, "context-highlight-preview.png"));
             HistoryService.UpdateMetadata(contextRecord.Id, title: "Quarterly award", favorite: true,
@@ -1444,6 +1463,7 @@ internal static class Program
             if (organized?.Title != "Quarterly award" || !organized.IsFavorite || !organized.Tags.Contains("finance")) return 53;
             HistoryService.Delete(contextRecord.Id);
             HistoryService.Delete(fullRecord.Id);
+            HistoryService.Delete(limited.Id);
             if (HistoryService.List().Any(record => record.Id == contextRecord.Id) ||
                 HistoryService.List(includeDeleted: true).All(record => record.Id != contextRecord.Id || !record.IsDeleted)) return 54;
             HistoryService.Restore(contextRecord.Id);

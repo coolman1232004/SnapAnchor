@@ -10,9 +10,9 @@
         <Style TargetType="TextBox" BasedOn="{StaticResource AppTextBoxStyle}"/>
         <Style TargetType="ComboBox" BasedOn="{StaticResource AppComboBoxStyle}"/>
         <Style x:Key="NavigationIcon" TargetType="Path">
-            <Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="Width" Value="18"/><Setter Property="Height" Value="18"/><Setter Property="Stretch" Value="Uniform"/>
             <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/>
-            <Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeThickness" Value="1.6"/><Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/>
             <Setter Property="Margin" Value="0,0,10,0"/>
         </Style>
     </Window.Resources>
@@ -26,10 +26,10 @@
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Bottom" Text="Capture · annotate · pin" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="12,18,0,0"/>
                 <StackPanel>
-                    <RadioButton x:Name="WorkspaceNavigation" AutomationProperties.Name="Workspace" GroupName="Navigation" Tag="workspace" Checked="Navigation_Checked" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="M2,2 H9 V9 H2 Z M15,2 H22 V9 H15 Z M2,15 H9 V22 H2 Z M15,15 H22 V22 H15 Z" Style="{StaticResource NavigationIcon}"/><TextBlock Text="Workspace"/></StackPanel></RadioButton>
+                    <RadioButton x:Name="WorkspaceNavigation" AutomationProperties.Name="Workspace" GroupName="Navigation" Tag="workspace" Checked="Navigation_Checked" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource NavigationWorkspaceIcon}" Style="{StaticResource NavigationIcon}"/><TextBlock Text="Workspace"/></StackPanel></RadioButton>
                     <RadioButton x:Name="PinsNavigation" AutomationProperties.Name="Pins" GroupName="Navigation" Tag="pins" Checked="Navigation_Checked" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarPinIcon}" Style="{StaticResource NavigationIcon}"/><TextBlock Text="Pins"/></StackPanel></RadioButton>
-                    <RadioButton x:Name="HistoryNavigation" AutomationProperties.Name="History" GroupName="Navigation" Tag="history" Checked="Navigation_Checked" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="M4,8 A9,9 0 1 1 3,15 M4,3 V8 H9 M12,7 V12 L16,14" Style="{StaticResource NavigationIcon}"/><TextBlock Text="History"/></StackPanel></RadioButton>
-                    <RadioButton x:Name="SettingsNavigation" AutomationProperties.Name="Settings" GroupName="Navigation" Tag="settings" Checked="Navigation_Checked" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="M4,5 H20 M4,12 H20 M4,19 H20 M8,2 V8 M16,9 V15 M10,16 V22" Style="{StaticResource NavigationIcon}"/><TextBlock Text="Settings"/></StackPanel></RadioButton>
+                    <RadioButton x:Name="HistoryNavigation" AutomationProperties.Name="History" GroupName="Navigation" Tag="history" Checked="Navigation_Checked" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource NavigationHistoryIcon}" Style="{StaticResource NavigationIcon}"/><TextBlock Text="History"/></StackPanel></RadioButton>
+                    <RadioButton x:Name="SettingsNavigation" AutomationProperties.Name="Settings" GroupName="Navigation" Tag="settings" Checked="Navigation_Checked" Style="{StaticResource NavigationButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource NavigationSettingsIcon}" Style="{StaticResource NavigationIcon}"/><TextBlock Text="Settings"/></StackPanel></RadioButton>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -42,6 +42,9 @@
                 <Button x:Name="PinClipboardButton" AutomationProperties.Name="Pin clipboard" Click="PinButton_Click" Margin="0,0,8,4"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarPinIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,8,0"/><TextBlock Text="Pin clipboard"/><TextBlock x:Name="PinKeyLabel" Text="F3" FontSize="11" Margin="12,2,0,0" Foreground="{DynamicResource MutedBrush}"/></StackPanel></Button>
                 <Button Content="More tools" Click="MoreTools_Click" Style="{StaticResource QuietButtonStyle}" Margin="0,0,0,4">
                     <Button.ContextMenu><ContextMenu>
+                        <MenuItem Header="Private capture" Click="PrivateCapture_Click"/>
+                        <MenuItem Header="Continuous capture" Click="ContinuousCapture_Click"/>
+                        <Separator/>
                         <MenuItem Header="Capture active window" Click="ActiveWindow_Click"/>
                         <MenuItem Header="Capture full screen" Click="FullScreen_Click"/>
                         <MenuItem Header="Custom capture" Click="CustomCapture_Click"/>

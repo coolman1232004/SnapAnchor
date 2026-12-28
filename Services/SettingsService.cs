@@ -66,6 +66,7 @@ public sealed class AppSettings
     public bool ShowSaveNotification { get; set; } = true;
     public bool AutoSave { get; set; }
     public string AutoSaveFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SnapAnchor");
+    public bool SaveCaptureContext { get; set; }
     public int HistoryLimit { get; set; } = 200;
     public string OcrLanguage { get; set; } = "eng+chi_sim+chi_tra";
     public bool OcrAutoCopy { get; set; }
@@ -73,13 +74,14 @@ public sealed class AppSettings
     public bool CorrectHdrColors { get; set; } = true;
     /// <summary>
     /// When true, still captures may retry with DXGI Desktop Duplication if GDI
-    /// returns a mostly blank frame (hard full-screen DirectX cases). GDI stays first.
+    /// returns a mostly blank frame or a recoverable device error. GDI stays first.
     /// </summary>
     public bool PreferDxgiCapture { get; set; }
     public string UpdateFeedUrl { get; set; } = DefaultUpdateFeedUrl;
     public int ScrollCaptureMaxFrames { get; set; } = 12;
     public int ScrollCaptureDelayMs { get; set; } = 450;
     public int ScrollCaptureWheelClicks { get; set; } = 5;
+    public Dictionary<string, ToolAppearance> ToolAppearances { get; set; } = [];
     public bool AnnotationFillEnabled { get; set; }
     public int AnnotationFillOpacity { get; set; } = 20;
     public int AnnotationOpacity { get; set; } = 100;
@@ -93,6 +95,7 @@ public sealed class AppSettings
     public bool AnnotationTextStrikethrough { get; set; }
     public string AnnotationTextAlignment { get; set; } = "Left";
     public bool AnnotationTextOutline { get; set; }
+    public bool ShowAllCaptureTools { get; set; }
     public string ToolbarSizeMode { get; set; } = "Compact";
     public double AnnotationShapeSize { get; set; } = 3;
     public double AnnotationArrowSize { get; set; } = 3;
@@ -121,6 +124,8 @@ public sealed class AppSettings
     public string RecordingOutputDevice { get; set; } = string.Empty;
     public string RecordingHotkey { get; set; } = "CtrlShiftR";
 }
+
+public sealed record ToolAppearance(string Color, double Size, double Opacity);
 
 internal readonly record struct HotkeyDefinition(string Name, string DisplayName, int Modifiers, int VirtualKey);
 
@@ -236,6 +241,11 @@ internal static class SettingsService
         settings.PinGroups ??= [];
         settings.PinGroupDesktopBindings ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         settings.CaptureExcludedProcesses ??= [];
+        settings.ToolAppearances ??= [];
+        foreach (var (key, entry) in settings.ToolAppearances.ToArray())
+            if (entry == null || entry.Color is not { Length: 7 or 9 } || !entry.Color.StartsWith('#') ||
+                !entry.Color.Skip(1).All(Uri.IsHexDigit) || !double.IsFinite(entry.Size) || !double.IsFinite(entry.Opacity))
+                settings.ToolAppearances.Remove(key);
         settings.HotkeyExcludedProcesses ??= [];
         var previousAnnotationEnabled = settings.AnnotationToolbarEnabled ?? [];
         var previousAnnotationSet = previousAnnotationEnabled.ToHashSet(StringComparer.OrdinalIgnoreCase);

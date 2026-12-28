@@ -6,6 +6,12 @@
         AllowsTransparency="True" Background="Transparent" SnapsToDevicePixels="True" UseLayoutRounding="True"
         MouseLeftButtonDown="Window_MouseLeftButtonDown" MouseWheel="Window_MouseWheel"
         MouseRightButtonUp="Window_MouseRightButtonUp" KeyDown="Window_KeyDown">
+    <Window.Resources>
+        <Style x:Key="OcrSelectionButton" TargetType="Button" BasedOn="{StaticResource SnapAnchorToolbarButtonStyle}">
+            <Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="9,5"/><Setter Property="FontSize" Value="12"/>
+        </Style>
+    </Window.Resources>
     <Border x:Name="Frame" Background="#05000000" BorderThickness="0" CornerRadius="3" SnapsToDevicePixels="True" UseLayoutRounding="True">
         <Grid ClipToBounds="True">
             <Grid x:Name="PinnedImageSurface">
@@ -41,8 +47,8 @@
                 <TextBlock Text="click-through" Foreground="White" FontSize="11" />
             </Border>
             <Border x:Name="PinStateBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,27,0,0"
-                    Background="#DDF5F2ED" BorderBrush="#5578716C" BorderThickness="1" CornerRadius="5,0,0,5" Padding="7,3" Panel.ZIndex="60" IsHitTestVisible="False">
-                <TextBlock x:Name="PinStateText" Foreground="#1C1917" FontSize="10.5" FontWeight="SemiBold"/>
+                    Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" CornerRadius="5,0,0,5" Padding="7,3" Panel.ZIndex="60" IsHitTestVisible="False">
+                <TextBlock x:Name="PinStateText" Foreground="{DynamicResource MutedBrush}" FontSize="10.5"/>
             </Border>
             <Border x:Name="ShadeHeader" Visibility="Collapsed" Background="#F5FAF9F7" BorderBrush="#5578716C" BorderThickness="0,0,0,1" Panel.ZIndex="80">
                 <DockPanel Margin="8,0">
@@ -56,21 +62,23 @@
                          KeyDown="TitleEditorBox_KeyDown" LostKeyboardFocus="TitleEditorBox_LostKeyboardFocus"/>
             </Border>
             <Border x:Name="TextSelectionToolbar" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
-                    Background="#EE20242B" CornerRadius="8" Padding="5" Panel.ZIndex="100">
-                <StackPanel Orientation="Horizontal">
-                    <Button Width="72" Height="34" Padding="5,2" Foreground="White" Background="Transparent" BorderThickness="0"
-                            ToolTip="Copy selected text" Click="CopySelectedText_Click">
-                        <StackPanel Orientation="Horizontal"><Path Width="15" Height="15" Margin="0,0,5,0" Data="M4,7 H17 V21 H4 Z M8,3 H21 V17" Stroke="White" StrokeThickness="2" Fill="Transparent" Stretch="Uniform"/><TextBlock Text="Copy" VerticalAlignment="Center"/></StackPanel>
+                    Style="{StaticResource SnapAnchorToolbarFrameStyle}" Padding="3" Panel.ZIndex="100">
+                <WrapPanel Orientation="Horizontal">
+                    <Button x:Name="CopySelectedOcrButton" Style="{StaticResource OcrSelectionButton}" Background="{DynamicResource ToolbarActiveBrush}"
+                            ToolTip="Copy selected text (Ctrl+C)" Click="CopySelectedText_Click">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource ToolbarIconPathStyle}" Width="15" Height="15" Margin="0,0,6,0" Data="{StaticResource ToolbarCopyIcon}"/><TextBlock Text="Copy" VerticalAlignment="Center" TextWrapping="NoWrap"/></StackPanel>
                     </Button>
-                    <Button Width="76" Height="34" Padding="5,2" Foreground="White" Background="Transparent" BorderThickness="0"
-                            ToolTip="Copy all recognized text" Click="CopyAllRecognizedText_Click">
-                        <StackPanel Orientation="Horizontal"><Path Width="15" Height="15" Margin="0,0,5,0" Data="M4,5 H20 M4,10 H20 M4,15 H15 M4,20 H17" Stroke="White" StrokeThickness="2" Fill="Transparent" Stretch="Uniform"/><TextBlock Text="All text" VerticalAlignment="Center"/></StackPanel>
+                    <Button Style="{StaticResource OcrSelectionButton}" ToolTip="Copy all recognized text (Ctrl+Shift+C)" Click="CopyAllRecognizedText_Click">
+                        <TextBlock Text="Copy all" VerticalAlignment="Center" TextWrapping="NoWrap"/>
                     </Button>
-                    <Button x:Name="CancelTextSelectionButton" Width="72" Height="34" Padding="5,2" Foreground="White" Background="Transparent" BorderThickness="0"
-                            ToolTip="Cancel" Click="CancelTextSelection_Click">
-                        <StackPanel Orientation="Horizontal"><Path Width="15" Height="15" Margin="0,0,5,0" Data="M5,5 L19,19 M19,5 L5,19" Stroke="White" StrokeThickness="2" Fill="Transparent" Stretch="Uniform"/><TextBlock Text="Cancel" VerticalAlignment="Center"/></StackPanel>
+                    <Button Style="{StaticResource OcrSelectionButton}" Width="32" Padding="7" ToolTip="Edit recognized text" Click="EditRecognizedText_Click">
+                        <Path Style="{StaticResource ToolbarIconPathStyle}" Width="16" Height="16" Data="{StaticResource ToolbarTextIcon}"/>
                     </Button>
-                </StackPanel>
+                    <Button x:Name="CancelTextSelectionButton" Style="{StaticResource OcrSelectionButton}" Width="32" Padding="7"
+                            ToolTip="Clear text selection (Esc)" Click="CancelTextSelection_Click">
+                        <Path Style="{StaticResource ToolbarIconPathStyle}" Width="15" Height="15" Data="{StaticResource ToolbarCancelIcon}"/>
+                    </Button>
+                </WrapPanel>
             </Border>
             <Border x:Name="PinOutline" BorderBrush="#44000000" BorderThickness="1" CornerRadius="3"
                     IsHitTestVisible="False" Panel.ZIndex="300" SnapsToDevicePixels="True"/>

@@ -48,9 +48,9 @@ Other useful capabilities include:
 
 | After capture | Pins dashboard | History |
 |---|---|---|
-| Compact toolbar under the selection (annotate, copy, pin, save, OCR, record) | Grouped pin manager with denser thumbnails | Searchable local history with favourites first |
+| Movable toolbar beside the selection (annotate, copy, pin, save, OCR, record) | Grouped pin manager with denser thumbnails | Searchable local history with favourites first |
 
-Typical loop: **Print Screen** → drag a region → toolbar appears under the selection → **Copy** / **Pin** / annotate → keep working.
+Press **Print Screen**, drag a region and press **Enter** to copy. The toolbar moves above or beside the region when there is no space below it.
 
 ## Download and install
 
@@ -115,20 +115,56 @@ Get-FileHash .\SnapAnchor-Setup-win-x64.exe -Algorithm SHA256
 
 After starting a capture:
 
-1. Point at a highlighted window, or drag to select a region.
-2. Resize with the eight handles if necessary.
-3. Annotate if needed, then choose **Copy**, **Pin**, **Save**, or **OCR** (and other actions from Preferences → Toolbar).
-4. The capture is completed only when you choose an output action.
+1. Click a highlighted window or drag to select a region. Press **F1** for detailed shortcuts.
+2. Before annotating, drag inside the region to move it. Drag a handle to resize it, or use the dotted grip to move the toolbar.
+3. Annotate, pin or open **OCR**. You can correct recognized text and copy a selection. Press **Esc** in the OCR panel to return to the screenshot.
+4. Press **Ctrl+C** or **Enter** to copy the image, or **Ctrl+S** to save it. Text fields keep their own editing shortcuts.
 
-Right-click the tray icon for the same capture modes, pins, whiteboards, history, and preferences.
+For a small selection, hold **Ctrl** and scroll up to enlarge the editing surface up to 8× as space permits. **Ctrl+0** or **Esc** restores the original view. Copy and save always use the selected pixel dimensions. Right-click an empty part of the selection for quick actions. Right-click an annotation to manage that object.
+
+Tall regions can move the toolbar to the side. Tools remember colour, size and opacity individually. Choose **Magnifier** to draw a circular detail lens. If an older toolbar configuration hides it, enable it under **Settings → Toolbar**. **Settings → Hotkeys** flags duplicate assignments before saving.
+
+The capture bar shows up to six drawing tools and five output actions. Open **More tools (⋯)** for the rest. Choosing a hidden drawing tool brings it onto the bar while it is active. Custom orders put the first enabled tools first. To keep everything visible, select **Settings → Toolbar → Show all enabled tools on the capture bar**.
+
+The workspace shows the latest six captures. Press **Ctrl+F** to search the full library, or use **View all** for advanced filters. With a gallery card focused, **Ctrl+C** copies it and **Enter** opens it.
+
+Hover over a thumbnail for a larger preview. Press **Space** to preview a focused image. Drag a thumbnail to another app to copy the file. **Ctrl-click** multiple still images and choose **Compare / join**. Compare two images at the same zoom or join a selection vertically or horizontally. Use **Reverse order** to swap the sequence. The selection and the combined output each have a 40-megapixel limit.
+
+- With two images, choose **Highlight changes** for a pixel comparison aligned to the top left. Red marks changed pixels and areas present in only one image. Even a small shift can highlight many pixels.
+- In a join or **Grid collage**, drag the thumbnails into order and adjust spacing and alignment. **Style** controls white-edge trimming, padding, corner radius, background and shadow. The shadow reserves at least 24 pixels around the composition. Save the result as a separate PNG or copy it.
+- **Settings → Capture** can enable DXGI retry for blank frames and selected display errors. A changed monitor layout may require selecting your region again. Older history entries without layout information are checked against desktop bounds.
+
+Click the tray icon to capture or copy and pin one of the four most recent images. Double-click to open the workspace. Right-click for capture modes, pins, whiteboards, history and preferences.
+
+In **Workspace → More tools**, choose **Continuous capture** to start another selection after copying, saving or pinning. **Esc** dismisses an active tool first. Press it again from selection mode to stop. For sensitive information, start with **Private capture**.
+
+In **Settings**, type a setting name to narrow down the categories. **Restore defaults** prepares a draft. Review it before choosing **Save changes**, or choose **Cancel** to discard it.
+
+### Working with recognized text
+
+- Correct text in the OCR editor. Select a passage to copy it or copy the entire result with no selection.
+- Orange boxes on the source flag uncertain readings. Click a marked word to select the text, or place the caret inside recognized text to locate the word. A narrow panel may hide the source preview. **Numbers** focuses on digits, dates and amounts. Verify numbers, currency symbols and identifiers before using them.
+- **More → Clean line breaks** joins wrapped text and preserves paragraph breaks. Select part of the text to clean just that passage.
+- **Edit table** infers cells from the original word positions. Double-click cells to correct them and use **Copy table** for tab-separated values. Formula-like entries are escaped as text. Edits in the main text box affect ordinary copying.
+- **Review masks** suggests black rectangles over possible email addresses, phone numbers, long number sequences and some ID formats. The suggestions can miss sensitive details. Inspect the entire image and drag over missed details. **Undo** removes the last mask. Choose **Copy masked image** or **Save masked PNG** to create a flattened image with opaque black pixels. The original remains unchanged.
+
+### Optional translation
+
+**More → Translate text** opens a review window with the selected OCR text or the entire result. Translation requires a running [LibreTranslate-compatible service](https://docs.libretranslate.com/guides/api_usage/) with the desired language models. The installer includes no translation server or translation models. The initial endpoint is `http://127.0.0.1:5000/translate`. Change the destination language, review the text, then choose **Translate**. A remote HTTPS endpoint requires confirmation for every request. Only the text, translation parameters and any entered API key are sent. The image stays on the device. Private capture accepts only a loopback IP address. Use a local service you trust.
+
+On a focused pin, press **Ctrl+C** to copy selected OCR text or, with no text selected, the image. **Ctrl+S** saves the image. Use **E** to annotate, **C** to crop and **R** to recognize text or codes. Right-click to find the same actions and open **Pin options** for locking, thumbnails and click-through.
 
 Pinned images support mouse-wheel resizing (including while their toolbar is open), `Ctrl` + wheel opacity, right-click tools, and double-click close. Preferences can change the hotkeys, toolbar layout, output folders, OCR defaults, pin behaviour, recording options, and capture hints.
 
 ## Privacy
 
+**Private capture** skips SnapAnchor history, automatic saves and automatic OCR copying. Manual saves and anything you copy can persist in files or clipboard history. In ordinary capture mode the original image and OCR text can remain in history even after you copy a masked version.
+
+Region history saves the selected area and its coordinates by default. Enable **Settings → History → Keep a full desktop image with each region capture** only if you need surrounding context. Changing this option leaves existing history files in place.
+
 SnapAnchor is designed to work locally:
 
-- Screenshots, history, pin sessions, OCR text, and recordings remain on the Windows computer.
+- SnapAnchor stores screenshots, history, pins, OCR results and recordings locally. Using web search or a remote translation service sends the text you choose to that service.
 - OCR uses bundled Tesseract language data; images are not uploaded for recognition.
 - There is no SnapAnchor account, telemetry service, or cloud storage dependency.
 - Opening links recognized from QR codes is always an explicit user action.
@@ -157,6 +193,8 @@ Run the regression suite:
 ```powershell
 .\Tests\Run-Smoke.ps1
 ```
+
+The default regression suite tests live desktop capture. If the Windows session cannot read the desktop, run the built recognition smoke executable with `--skip-screen-read` for a partial check. This skips the GDI and DXGI desktop probes. Run the full suite on an interactive desktop before publishing.
 
 Create the portable ZIP and installer:
 
@@ -199,7 +237,7 @@ Build outputs, local backups, diagnostics, personal settings, and signing certif
 
 SnapAnchor is a substantial working application, but it is still an independently developed project. Before treating a release as production-ready, test the features you rely on across your monitor scaling, Windows version, audio devices, and security software.
 
-Suggested next areas include additional automated UI interaction coverage, signed releases (when a certificate is available), reproducible release automation (GitHub Actions workflow scope), and more real-world mixed-monitor testing. Capture and pin toolbars support keyboard focus (F6) and screen-reader names; still captures can prefer DXGI Desktop Duplication with GDI fallback.
+Suggested next areas include additional automated UI interaction coverage, signed releases (when a certificate is available), reproducible release automation (GitHub Actions workflow scope), and more real-world mixed-monitor testing. Capture and pin toolbars support keyboard focus (F6) and screen-reader names; still captures use GDI first with optional DXGI Desktop Duplication recovery.
 
 ## Issues and contributions
 

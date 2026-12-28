@@ -10,6 +10,7 @@ public partial class CaptureOverlayWindow
 {
     private void UpdateDetectedRegion(Point overlayPoint)
     {
+        if (_dragging || _movingSelection || _resizing || _selection.Width >= 3) return;
         if (_settings.ShowElementDetection == false || _colorPickerMode || _annotationMode || _recordingRunning)
         {
             ClearDetectionHighlight();

@@ -29,7 +29,7 @@ internal static class AnnotationToolbarCatalog
 
     internal static readonly string[] DefaultEnabled =
     [
-        "Rectangle", "Ellipse", "Arrow", "Line", "Pencil", "Marker", "Blur", "Text", "Number", "Eraser"
+        "Rectangle", "Ellipse", "Arrow", "Line", "Pencil", "Marker", "Blur", "Text", "Number", "Eraser", "Magnify"
     ];
 
     /// <summary>Keyboard accelerator → toolbar tool key (when not typing in a text editor).</summary>

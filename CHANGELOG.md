@@ -2,6 +2,47 @@
 
 ## [Unreleased]
 
+## [2.7.0]
+
+- Enlarge small selections for annotation with Ctrl + wheel, keep the original output resolution, access actions by right-click and place the toolbar beside tall regions.
+- Remember individual pen styles, draw circular magnifiers, preview gallery images on hover and flag duplicate hotkeys before saving.
+- Review uncertain OCR words on the source image, recognize numbers, clean line breaks, edit spreadsheet cells and save masked PNG files.
+- Compare pixels, drag to reorder a collage, trim white edges and customize spacing, alignment, background, padding, corner radius and shadows.
+- Translate selected text through a user-provided LibreTranslate endpoint with explicit confirmation for external requests.
+- Retry busy clipboard writes, validate the last capture against display changes and extend opt-in DXGI recovery to selected GDI device failures.
+
+## [2.4.0]
+
+- Add private and continuous capture. Full desktop context images are now opt-in for region history.
+- Share an editable OCR panel across captures and pins. Copy spreadsheet cells or review suggested email and phone masks, draw extra masks and copy the covered image.
+- Preview with Space, drag captures into other apps, compare two images at a shared zoom or join several vertically or horizontally.
+- Open recent captures from the tray, search settings and review default settings before saving.
+- Compact annotation controls, dismiss active tools with Escape and show brief copy and save feedback.
+
+## [2.2.3]
+
+- Shorten the capture bar with a More tools menu, preserve custom ordering and shortcuts, and offer a setting to show all enabled tools.
+- Group capture preferences by task and fit both toolbar lists side by side on smaller windows.
+- Put copy, annotate, crop, recognize and save at the top of the pin menu. Ctrl+C copies selected text or the image, Ctrl+S saves and C crops.
+- Apply the same always-on-top state to all selected pins.
+
+## [2.2.2]
+
+- Focus the workspace on recent captures, with direct access to the full history, inline search, keyboard shortcuts and visible copy feedback.
+- Restore single-click window capture, simplify capture hints, keep the magnifier out of the completed selection and move selected regions by dragging.
+- Use one copy workflow for Enter, Ctrl+C and the toolbar, support Ctrl+S, and keep annotation tools and undo/redo indicators in sync.
+- Keep OCR above annotations, let users correct and copy selected text, and restore the capture when the OCR panel closes.
+
+## [2.2.1] - 2026-10-07
+
+- Introduce an original blue capture-and-pin app icon, multi-size Windows ICO, and a coordinated rounded toolbar/navigation icon set with larger, clearer glyphs.
+- Place capture toolbars above or beside edge selections when there is no room below, measure annotation properties together, and keep the complete group on one monitor.
+- Enable the capture toolbar drag grip and wrap tools on narrow displays so covered parts of a full-screen capture can be reached.
+- Fix double text-box padding, stale settings field widths after resize/tab changes, and compact font/size selectors; keep complete ARGB values visible.
+- Restyle selectable OCR actions and highlights with the current theme, place the selection bar above text, and support Ctrl+A, Ctrl+C and Ctrl+Shift+C.
+- Add an editable, responsive OCR text view with cached results, selection-aware copy/search/link actions and automatic recognition after changing language.
+- Include focused desktop regression checks, English/Chinese localization, and 100–200% settings renders in the smoke workflow.
+
 ## [2.2.0] - 2026-10-07
 
 - Replace the introductory dashboard with a Windows 11 style workspace, recent captures and consistent sidebar navigation for pins, history and settings.

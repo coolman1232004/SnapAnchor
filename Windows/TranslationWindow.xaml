@@ -1,0 +1,37 @@
+<Window x:Class="SnapAnchor.Windows.TranslationWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Translate text" Width="760" Height="540" MinWidth="500" MinHeight="420" WindowStartupLocation="CenterOwner">
+    <Window.Resources><Style TargetType="TextBox" BasedOn="{StaticResource AppTextBoxStyle}"/></Window.Resources>
+    <Border Background="{DynamicResource PageBrush}" TextElement.Foreground="{DynamicResource TextBrush}" Padding="18">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="LibreTranslate server" FontWeight="SemiBold" FontSize="17"/>
+            <TextBlock Text="Requires a running server. Only the text below is sent when you translate." TextWrapping="Wrap" Margin="0,4,0,8"/>
+            <TextBox x:Name="Server" AutomationProperties.Name="LibreTranslate server"/>
+            <WrapPanel Margin="0,8,0,10">
+                <ComboBox x:Name="Target" SelectedIndex="0" SelectedValuePath="Tag" Width="144" AutomationProperties.Name="Translate into">
+                    <ComboBoxItem Tag="zt" Content="繁體中文"/><ComboBoxItem Tag="zh" Content="简体中文"/>
+                    <ComboBoxItem Tag="en" Content="English"/><ComboBoxItem Tag="ja" Content="Japanese"/>
+                    <ComboBoxItem Tag="ko" Content="한국어"/>
+                </ComboBox>
+                <TextBlock Text="Optional API key" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <PasswordBox x:Name="ApiKey" Width="130" Margin="8,0" Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource NeutralBrush}" VerticalContentAlignment="Center" Padding="6" ToolTip="Optional API key" AutomationProperties.Name="Optional API key"/>
+                <Button x:Name="Translate" Content="Translate" Click="Translate_Click" Style="{StaticResource PrimaryButtonStyle}"/>
+            </WrapPanel>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,0,0,6"/>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Copy" Click="Copy_Click"/>
+                <Button Content="Back" IsCancel="True" Margin="8,0"/>
+            </StackPanel>
+        </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBox x:Name="SourceText" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,5,0"/>
+            <TextBox x:Name="Output" Grid.Column="1" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="5,0,0,0"/>
+        </Grid>
+    </DockPanel>
+    </Border>
+</Window>

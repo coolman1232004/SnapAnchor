@@ -14,11 +14,14 @@ namespace SnapAnchor.Controls;
 public partial class HistoryView : UserControl
 {
     public event EventHandler? RepeatLastRequested;
+    internal event EventHandler? ViewAllRequested;
+    private readonly System.Windows.Threading.DispatcherTimer _feedback = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly HashSet<string> _contextPreviewIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly HistoryThumbnailCache _thumbnails = new();
     private readonly System.Windows.Threading.DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private CancellationTokenSource? _reloadCancellation;
-    private int PageSize => _workspaceMode ? 6 : 60;
+    private bool RecentOnly => _workspaceMode && string.IsNullOrWhiteSpace(SearchBox.Text);
+    private int PageSize => RecentOnly ? 6 : 60;
     private bool _workspaceMode;
     private bool _configuring;
     private bool _embedded;
@@ -29,23 +32,58 @@ public partial class HistoryView : UserControl
 
     internal void ConfigureWorkspace(bool workspace)
     {
+        var keepQuery = _workspaceMode && !workspace;
         _workspaceMode = workspace;
         _embedded = true;
         _configuring = true;
-        SearchBox.Clear();
+        if (!keepQuery) SearchBox.Clear();
         FavoriteOnlyBox.IsChecked = false;
         ShowRecycleBox.IsChecked = false;
         foreach (var box in new[] { SourceFilterBox, TypeFilterBox, DateFilterBox }) box.SelectedValue = "All";
         _configuring = false;
         HeadingText.Visibility = Visibility.Collapsed;
-        PaginationPanel.Visibility = workspace ? Visibility.Collapsed : Visibility.Visible;
+        ViewAllButton.Visibility = workspace ? Visibility.Visible : Visibility.Collapsed;
+        LibraryOptions.Visibility = FavoriteOnlyBox.Visibility = FilterToggle.Visibility = workspace ? Visibility.Collapsed : Visibility.Visible;
+        UpdateGalleryHeading();
         FilterToggle.IsChecked = false;
         if (IsLoaded) Reload();
     }
+    private void UpdateGalleryHeading()
+    {
+        RecentHeading.Visibility = RecentOnly ? Visibility.Visible : Visibility.Collapsed;
+        SummaryText.Visibility = RecentOnly ? Visibility.Collapsed : Visibility.Visible;
+        if (RecentOnly) PaginationPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void ViewAll_Click(object sender, RoutedEventArgs e) => ViewAllRequested?.Invoke(this, EventArgs.Empty);
+    internal void FocusSearch() { SearchBox.Focus(); SearchBox.SelectAll(); }
+    private void ClearSearch_Click(object sender, RoutedEventArgs e) { SearchBox.Clear(); FocusSearch(); }
+
+    private void History_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) FocusSearch();
+        else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocusWithin && SearchBox.Text.Length > 0)
+            SearchBox.Clear();
+        else if (HistoryList.IsKeyboardFocusWithin && HistoryList.SelectedItem is HistoryViewItem { ActiveVisibility: Visibility.Visible } item)
+        {
+            if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && e.OriginalSource is not Button)
+            {
+                if (!e.IsRepeat) ShowImages(HistoryList.SelectedItems.Cast<HistoryViewItem>());
+            }
+            else if (HistoryList.SelectedItems.Count > 1) return;
+            else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) Copy_Click(CopySelected, e);
+            else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && _records.TryGetValue(item.Id, out var record)) OpenCapture(record);
+            else return;
+        }
+        else return;
+        e.Handled = true;
+    }
+
     internal void Refresh() { if (IsLoaded) BeginReload(false); }
 
     private void HistoryList_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        MultiHint.Visibility = e.NewSize.Width > 600 ? Visibility.Visible : Visibility.Collapsed;
         var available = Math.Max(160, e.NewSize.Width - 20);
         var columns = Math.Max(1, (int)((available + 14) / 238));
         CardWidth = Math.Max(140, Math.Floor(available / columns) - 14);
@@ -55,7 +93,11 @@ public partial class HistoryView : UserControl
         var selected = HistoryList.SelectedItem as HistoryViewItem;
         _selectedId = selected?.Id;
         SelectedActions.IsEnabled = selected is not null;
-        SelectionText.Text = selected?.Title ?? L("Select a capture");
+        var multiple = HistoryList.SelectedItems.Count > 1 && selected?.ActiveVisibility == Visibility.Visible;
+        CombineButton.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
+        SelectedActions.Visibility = multiple ? Visibility.Collapsed : Visibility.Visible;
+        _feedback.Stop();
+        RestoreSelectionLabel();
     }
     private void OpenLibraryMenu_Click(object sender, RoutedEventArgs e) => OpenMenu((Button)sender, null);
     private void OpenItemMenu_Click(object sender, RoutedEventArgs e) => OpenMenu((Button)sender, HistoryList.SelectedItem);
@@ -74,11 +116,18 @@ public partial class HistoryView : UserControl
     {
         ApplicationThemeService.EnsureResources(this);
         InitializeComponent();
+        if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+        {
+            var style = new Style(typeof(ListBoxItem), HistoryList.ItemContainerStyle);
+            style.Setters.Add(new Setter(TagProperty, "Animate"));
+            HistoryList.ItemContainerStyle = style;
+        }
         var settings = SettingsService.Load();
         LocalizationService.Apply(this, settings.UiLanguage);
         AccessibilityService.Apply(this);
+        _feedback.Tick += (_, _) => { _feedback.Stop(); RestoreSelectionLabel(); };
         _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); Reload(); };
-        Unloaded += (_, _) => { _searchTimer.Stop(); _reloadCancellation?.Cancel(); };
+        Unloaded += (_, _) => { _feedback.Stop(); _searchTimer.Stop(); _reloadCancellation?.Cancel(); };
         Loaded += (_, _) =>
         {
             Reload();
@@ -116,7 +165,9 @@ public partial class HistoryView : UserControl
             foreach (var record in records) _records[record.Id] = record;
             _contextPreviewIds.RemoveWhere(id => !_records.TryGetValue(id, out var record) || !record.HasContext);
             var filtered = records.Where(MatchesFilters).ToList();
-            _pageCount = _workspaceMode ? 1 : Math.Max(1, (filtered.Count + PageSize - 1) / PageSize);
+            UpdateGalleryHeading();
+            _pageCount = RecentOnly ? 1 : Math.Max(1, (filtered.Count + PageSize - 1) / PageSize);
+            PaginationPanel.Visibility = _pageCount > 1 ? Visibility.Visible : Visibility.Collapsed;
             _page = Math.Clamp(_page, 0, _pageCount - 1);
             var page = filtered.Skip(_page * PageSize).Take(PageSize).ToList();
             var view = page.Select(record => new HistoryViewItem
@@ -139,6 +190,7 @@ public partial class HistoryView : UserControl
             }).ToList();
             var selectedId = _selectedId;
             HistoryList.ItemsSource = view;
+            if (resetPage && view.Count > 0) HistoryList.ScrollIntoView(view[0]);
             HistoryList.SelectedItem = view.FirstOrDefault(item => item.Id == selectedId) ?? view.FirstOrDefault();
             EmptyState.Visibility = view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             PreviousPageButton.IsEnabled = _page > 0;
@@ -158,7 +210,15 @@ public partial class HistoryView : UserControl
             }
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { if (ReferenceEquals(_reloadCancellation, cancellation)) SummaryText.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_reloadCancellation, cancellation))
+            {
+                RecentHeading.Visibility = Visibility.Collapsed;
+                SummaryText.Visibility = Visibility.Visible;
+                SummaryText.Text = ex.Message;
+            }
+        }
         finally
         {
             if (ReferenceEquals(_reloadCancellation, cancellation)) _reloadCancellation = null;
@@ -207,6 +267,7 @@ public partial class HistoryView : UserControl
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (ClearSearch is not null) ClearSearch.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (IsLoaded && !_configuring) { _reloadCancellation?.Cancel(); _searchTimer.Stop(); _searchTimer.Start(); }
     }
 
@@ -230,10 +291,31 @@ public partial class HistoryView : UserControl
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
         if (RecordFrom(sender) is not { } record) return;
-        if (record.IsRecording && HistoryService.MediaPath(record) is { } mediaPath)
-            Clipboard.SetFileDropList(new StringCollection { mediaPath });
-        else
-            Clipboard.SetImage(PreviewImage(record));
+        try
+        {
+            if (record.IsRecording && HistoryService.MediaPath(record) is { } mediaPath)
+                ClipboardWriter.SetFileDropList(new StringCollection { mediaPath });
+            else
+                ClipboardWriter.SetImage(PreviewImage(record));
+            SelectionText.Text = L("Copied");
+            SelectionText.SetResourceReference(TextBlock.ForegroundProperty, "SuccessBrush");
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.Log("history-copy", "Cannot copy capture.", ex);
+            SelectionText.Text = L("Could not copy capture");
+            SelectionText.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        }
+        _feedback.Stop();
+        _feedback.Start();
+    }
+
+    private void RestoreSelectionLabel()
+    {
+        SelectionText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        SelectionText.Text = CombineButton.Visibility == Visibility.Visible
+            ? LocalizationService.Format("{0} selected", HistoryList.SelectedItems.Count)
+            : (HistoryList.SelectedItem as HistoryViewItem)?.Title ?? L("Select a capture");
     }
 
     private void Pin_Click(object sender, RoutedEventArgs e)
@@ -310,9 +392,101 @@ public partial class HistoryView : UserControl
         Reload();
     }
 
+    private async void LoadHoverPreview(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Image { DataContext: HistoryViewItem item } image || !_records.TryGetValue(item.Id, out var record)) return;
+        var context = _contextPreviewIds.Contains(item.Id);
+        try
+        {
+            var preview = await Task.Run(() => _thumbnails.Load(record, context, 700, 490));
+            if (preview != null && image.IsLoaded && image.DataContext == item)
+                image.SetCurrentValue(Image.SourceProperty, preview);
+        }
+        catch (Exception ex) { DiagnosticsService.Log("preview", "Cannot load hover preview", ex); }
+    }
+
+    private void ClearHoverPreview(object sender, RoutedEventArgs e)
+    {
+        if (sender is Image image) image.GetBindingExpression(Image.SourceProperty)?.UpdateTarget();
+    }
+
     private void Thumbnail_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount != 2 || RecordFrom(sender) is not { } record) return;
+        _dragOrigin = null;
+        if (Keyboard.Modifiers != ModifierKeys.None || RecordFrom(sender) is not { IsDeleted: false } record) return;
+        if (e.ClickCount == 2) OpenCapture(record);
+        else if (e.ClickCount == 1) _dragOrigin = (record.Id, e.GetPosition(this));
+    }
+
+    private (string Id, Point Position)? _dragOrigin;
+
+    private void EndDrag(object sender, MouseButtonEventArgs e) => _dragOrigin = null;
+
+    private void Thumbnail_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) { _dragOrigin = null; return; }
+        if (_dragOrigin is not { } start || !_records.TryGetValue(start.Id, out var record) || record.IsDeleted) return;
+        var delta = e.GetPosition(this) - start.Position;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _dragOrigin = null;
+        if (_contextPreviewIds.Contains(record.Id)) return;
+        var path = record.IsRecording ? HistoryService.MediaPath(record) : System.IO.Path.Combine(HistoryService.HistoryDirectory, record.FileName);
+        if (path is null || !System.IO.File.Exists(path)) return;
+        try
+        {
+            var data = new DataObject();
+            data.SetFileDropList(new StringCollection { path });
+            if (!record.IsRecording) data.SetImage(HistoryService.LoadImage(record));
+            DragDrop.DoDragDrop((DependencyObject)sender, data, DragDropEffects.Copy);
+        }
+        catch (Exception ex) { DiagnosticsService.Log("history-drag", "Cannot drag capture", ex); }
+    }
+
+    private void MultiHint_Click(object sender, RoutedEventArgs e)
+    {
+        if (CombineButton.Visibility == Visibility.Visible) Combine_Click(sender, e);
+        else
+        {
+            SelectionText.Text = L("Ctrl-click images to compare or join them");
+            _feedback.Stop();
+            _feedback.Start();
+            HistoryList.Focus();
+        }
+    }
+
+    private void Combine_Click(object sender, RoutedEventArgs e) => ShowImages(HistoryList.SelectedItems.Cast<HistoryViewItem>());
+    private void Preview_Click(object sender, RoutedEventArgs e)
+    {
+        if (HistoryList.SelectedItem is HistoryViewItem item) ShowImages([item]);
+    }
+
+    private bool _openingImages;
+    private async void ShowImages(IEnumerable<HistoryViewItem> items)
+    {
+        if (_openingImages) return;
+        _openingImages = true;
+        try
+        {
+            var records = items.Select(item => _records[item.Id]).ToList();
+            if (records.Count == 0) return;
+            if (records.Count == 1 && records[0].IsRecording) { OpenCapture(records[0]); return; }
+            if (records.Any(r => r.IsRecording || r.IsDeleted) || records.Sum(r => (long)r.Width * r.Height) > 40000000)
+            {
+                MessageBox.Show(HostWindow, L("Choose still images totalling at most 40 megapixels."));
+                return;
+            }
+            Cursor = Cursors.Wait;
+            var images = await Task.Run(() => records.Select(record => HistoryService.LoadImage(record)).ToArray());
+            if (!IsVisible) return;
+            Cursor = null;
+            new ImageToolsWindow(images) { Owner = HostWindow }.ShowDialog();
+        }
+        catch (Exception ex) { if (IsVisible) MessageBox.Show(HostWindow, ex.Message); }
+        finally { Cursor = null; _openingImages = false; }
+    }
+
+    private void OpenCapture(CaptureRecord record)
+    {
         if (record.IsRecording && HistoryService.MediaPath(record) is { } mediaPath)
             Process.Start(new ProcessStartInfo(mediaPath) { UseShellExecute = true });
         else

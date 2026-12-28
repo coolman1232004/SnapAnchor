@@ -3,7 +3,7 @@
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
     <!-- Compact defaults: ~32–34 px outer toolbar at 100% DPI (button 26 + pad 3×2 + border). -->
     <sys:Double x:Key="ToolbarButtonSize">26</sys:Double>
-    <sys:Double x:Key="ToolbarIconSize">16</sys:Double>
+    <sys:Double x:Key="ToolbarIconSize">18</sys:Double>
     <sys:Double x:Key="ToolbarGripWidth">12</sys:Double>
     <sys:Double x:Key="ToolbarSeparatorHeight">16</sys:Double>
     <Thickness x:Key="ToolbarButtonPadding">3</Thickness>
@@ -12,7 +12,7 @@
     <Thickness x:Key="ToolbarFramePadding">5,3</Thickness>
     <Thickness x:Key="ToolbarSeparatorMargin">4,4</Thickness>
 
-    <!-- Snipaste-like cool light surface (not warm stone). -->
+    <!-- Neutral chrome follows the application theme. -->
     <SolidColorBrush x:Key="ToolbarSurfaceBrush" Color="#FFF8F9FA"/>
     <SolidColorBrush x:Key="ToolbarBorderBrush" Color="#FFE5E7EB"/>
     <SolidColorBrush x:Key="ToolbarInkBrush" Color="#FF292524"/>
@@ -23,44 +23,49 @@
     <SolidColorBrush x:Key="ToolbarSeparatorBrush" Color="#FFD1D5DB"/>
     <SolidColorBrush x:Key="ToolbarGripBrush" Color="#FF9CA3AF"/>
 
-    <!-- Line icons on a shared 24×24 optical canvas; even visual weight. -->
-    <Geometry x:Key="ToolbarRectangleIcon">M5,5 H19 V19 H5 Z</Geometry>
-    <Geometry x:Key="ToolbarEllipseIcon">M12,5 A7,7 0 1 0 12,19 A7,7 0 1 0 12,5</Geometry>
-    <Geometry x:Key="ToolbarArrowIcon">M5,19 L19,5 M11.5,5 H19 V12.5</Geometry>
+    <!-- Original SnapAnchor icons: rounded terminals, clear silhouettes, 24-unit grid. -->
+    <Geometry x:Key="ToolbarRectangleIcon">M7,4 H17 Q20,4 20,7 V17 Q20,20 17,20 H7 Q4,20 4,17 V7 Q4,4 7,4 Z</Geometry>
+    <Geometry x:Key="ToolbarEllipseIcon">M12,4 A8,8 0 1 1 12,20 A8,8 0 1 1 12,4 Z</Geometry>
+    <Geometry x:Key="ToolbarArrowIcon">M5,19 L19,5 M9,5 H19 V15</Geometry>
     <Geometry x:Key="ToolbarLineIcon">M5,19 L19,5</Geometry>
-    <Geometry x:Key="ToolbarPencilIcon">M5,19 L6.5,14 L16.5,4 L20,7.5 L10,17.5 Z M6.5,14 L10,17.5</Geometry>
-    <Geometry x:Key="ToolbarMarkerIcon">M6,16 L15,6 L18.5,9.5 L9.5,19.5 H5.5 Z M15,6 L18.5,9.5 M9,19 L12,22</Geometry>
-    <Geometry x:Key="ToolbarBlurIcon">M12,4 C10.5,7.5 7,11 7,14.5 A5,5 0 1 0 17,14.5 C17,11 13.5,7.5 12,4 Z</Geometry>
-    <Geometry x:Key="ToolbarTextIcon">M6,5 H18 M12,5 V19</Geometry>
-    <Geometry x:Key="ToolbarEraserIcon">M5,15 L13.5,5.5 L18.5,10.5 L10,20 H6 L4,18 Z M10,20 L18.5,10.5</Geometry>
-    <Geometry x:Key="ToolbarMagnifyIcon">M10.5,5 A5.5,5.5 0 1 0 10.5,16 A5.5,5.5 0 1 0 10.5,5 M14.5,14.5 L19,19</Geometry>
-    <Geometry x:Key="ToolbarNumberIcon">M12,4.5 A7.5,7.5 0 1 0 12,19.5 A7.5,7.5 0 1 0 12,4.5 M10.5,9 H13.2 L11.5,15.5 H13.5</Geometry>
-    <Geometry x:Key="ToolbarCalloutIcon">M5,5.5 H19 V14.5 H11 L8,18.5 V14.5 H5 Z M8.5,9 H15.5 M8.5,12 H13</Geometry>
+    <Geometry x:Key="ToolbarPencilIcon">M4,20 L5.5,14.5 L15.5,4.5 Q17,3 18.5,4.5 L19.5,5.5 Q21,7 19.5,8.5 L9.5,18.5 Z M13.5,6.5 L17.5,10.5 M5.5,14.5 L9.5,18.5</Geometry>
+    <Geometry x:Key="ToolbarMarkerIcon">M6,14 L15,5 Q16,4 17,5 L19,7 Q20,8 19,9 L10,18 Z M6,14 L4,18 L6,20 L10,18 M13,7 L17,11 M4,22 H13</Geometry>
+    <Geometry x:Key="ToolbarBlurIcon">M5,4 H9 Q10,4 10,5 V9 Q10,10 9,10 H5 Q4,10 4,9 V5 Q4,4 5,4 Z M15,4 H19 Q20,4 20,5 V9 Q20,10 19,10 H15 Q14,10 14,9 V5 Q14,4 15,4 Z M5,14 H9 Q10,14 10,15 V19 Q10,20 9,20 H5 Q4,20 4,19 V15 Q4,14 5,14 Z M15,14 H19 Q20,14 20,15 V19 Q20,20 19,20 H15 Q14,20 14,19 V15 Q14,14 15,14 Z</Geometry>
+    <Geometry x:Key="ToolbarTextIcon">M5,8 V5 H19 V8 M12,5 V20 M8,20 H16</Geometry>
+    <Geometry x:Key="ToolbarEraserIcon">M4.5,13.5 L13.5,4.5 Q14.5,3.5 15.5,4.5 L20,9 Q21,10 20,11 L11,20 H7 L4.5,17.5 Q2.5,15.5 4.5,13.5 Z M8,10 L15,17 M11,20 H21</Geometry>
+    <Geometry x:Key="ToolbarMagnifyIcon">M10.5,4 A6.5,6.5 0 1 1 10.5,17 A6.5,6.5 0 1 1 10.5,4 Z M15.5,15.5 L21,21 M7.5,10.5 H13.5 M10.5,7.5 V13.5</Geometry>
+    <Geometry x:Key="ToolbarNumberIcon">M12,3 A9,9 0 1 1 12,21 A9,9 0 1 1 12,3 Z M9.5,10 L12,8 V16 M9.5,16 H14.5</Geometry>
+    <Geometry x:Key="ToolbarCalloutIcon">M6,4 H18 Q21,4 21,7 V14 Q21,17 18,17 H10 L5,21 V17 Q3,17 3,14 V7 Q3,4 6,4 Z M7,9 H17 M7,13 H14</Geometry>
 
-    <Geometry x:Key="ToolbarUndoIcon">M10,7 L5,12 L10,17 M6,12 H14.5 Q19,12 19,17</Geometry>
-    <Geometry x:Key="ToolbarRedoIcon">M14,7 L19,12 L14,17 M18,12 H9.5 Q5,12 5,17</Geometry>
+    <Geometry x:Key="ToolbarUndoIcon">M8,4 L3,9 L8,14 M3,9 H14 Q21,9 21,16 V19</Geometry>
+    <Geometry x:Key="ToolbarRedoIcon">M16,4 L21,9 L16,14 M21,9 H10 Q3,9 3,16 V19</Geometry>
     <PathGeometry x:Key="ToolbarPinIcon"
-                  Figures="M8,5.5 A4,2 0 1 1 16,5.5 A4,2 0 1 1 8,5.5 M9.5,7 L10.2,12 M14.5,7 L13.8,12 M10.2,12 C8.2,12.5 7,14 7,15.5 C10,16.6 14,16.6 17,15.5 C17,14 15.8,12.5 13.8,12 M12,16.5 V20.5">
+                  Figures="M8,3 H16 M9,3 V10 L6,14 V15 H18 V14 L15,10 V3 M12,15 V22">
         <PathGeometry.Transform>
-            <RotateTransform Angle="28" CenterX="12" CenterY="12"/>
+            <RotateTransform Angle="35" CenterX="12" CenterY="12"/>
         </PathGeometry.Transform>
     </PathGeometry>
-    <Geometry x:Key="ToolbarPinThumbnailIcon">M5,6 H17 V16 H5 Z M12,11 L18.5,4.5 M15.5,4.5 H18.5 V7.5</Geometry>
-    <Geometry x:Key="ToolbarCopyIcon">M6,8 H16 V19 H6 Z M9,5 H19 V16</Geometry>
-    <Geometry x:Key="ToolbarSaveIcon">M6,4 H16 L19,7 V20 H6 Z M9,4 V9 H16 V4 M9,14 H16 V20 H9 Z</Geometry>
-    <Geometry x:Key="ToolbarQuickSaveIcon">M13,4 L6.5,13 H11 L9.5,20 L18,10.5 H13.5 Z</Geometry>
-    <Geometry x:Key="ToolbarLongCaptureIcon">M6,4 H18 V20 H6 Z M6,8 H18 M12,10.5 V17 M9.5,14.5 L12,17 L14.5,14.5</Geometry>
-    <Geometry x:Key="ToolbarRecordIcon">M5,7 H14 V17 H5 Z M14,10.5 L19,8 V16 L14,13.5 Z M8.5,9.5 A2.5,2.5 0 1 0 13.5,9.5 A2.5,2.5 0 1 0 8.5,9.5</Geometry>
-    <Geometry x:Key="ToolbarOcrIcon">M5,9 V5 H9 M15,5 H19 V9 M19,15 V19 H15 M9,19 H5 V15 M8.5,9.5 H15.5 M8.5,12 H15.5 M8.5,14.5 H13</Geometry>
-    <Geometry x:Key="ToolbarRecaptureIcon">M5,9.5 V5 H9.5 M14.5,5 H19 V9.5 M19,14.5 V19 H14.5 M9.5,19 H5 V14.5 M12,8.5 V15.5 M8.5,12 H15.5</Geometry>
-    <Geometry x:Key="ToolbarApplyIcon">M5,12.5 L10,17.5 L19,7</Geometry>
-    <Geometry x:Key="ToolbarCancelIcon">M6.5,6.5 L17.5,17.5 M17.5,6.5 L6.5,17.5</Geometry>
+    <Geometry x:Key="ToolbarPinThumbnailIcon">M5,8 H14 Q16,8 16,10 V18 Q16,20 14,20 H5 Q3,20 3,18 V10 Q3,8 5,8 Z M11,13 L21,3 M15,3 H21 V9</Geometry>
+    <Geometry x:Key="ToolbarCropIcon">M7,3 V17 H21 M3,7 H17 V21</Geometry>
+    <Geometry x:Key="ToolbarCopyIcon">M8,8 H17 Q19,8 19,10 V19 Q19,21 17,21 H8 Q6,21 6,19 V10 Q6,8 8,8 Z M10,4 H21 V16</Geometry>
+    <Geometry x:Key="ToolbarSaveIcon">M12,3 V15 M7,10 L12,15 L17,10 M4,16 V19 Q4,21 6,21 H18 Q20,21 20,19 V16</Geometry>
+    <Geometry x:Key="ToolbarQuickSaveIcon">M13.5,2 L4,14 H10 L8.5,22 L20,9 H13 Z</Geometry>
+    <Geometry x:Key="ToolbarLongCaptureIcon">M8,3 H16 Q19,3 19,6 V18 Q19,21 16,21 H8 Q5,21 5,18 V6 Q5,3 8,3 Z M9,7 H15 M12,11 V17 M9,14 L12,17 L15,14</Geometry>
+    <Geometry x:Key="ToolbarRecordIcon">M5,6 H14 Q17,6 17,9 V15 Q17,18 14,18 H5 Q2,18 2,15 V9 Q2,6 5,6 Z M17,10 L22,7 V17 L17,14 M9.5,9 A3,3 0 1 1 9.5,15 A3,3 0 1 1 9.5,9 Z</Geometry>
+    <Geometry x:Key="ToolbarOcrIcon">M3,8 V5 Q3,3 5,3 H8 M16,3 H19 Q21,3 21,5 V8 M21,16 V19 Q21,21 19,21 H16 M8,21 H5 Q3,21 3,19 V16 M7,8 H17 M7,12 H17 M7,16 H13</Geometry>
+    <Geometry x:Key="ToolbarRecaptureIcon">M3,8 V5 Q3,3 5,3 H8 M16,3 H19 Q21,3 21,5 V8 M21,16 V19 Q21,21 19,21 H16 M8,21 H5 Q3,21 3,19 V16 M8,12 H16 M12,8 V16</Geometry>
+    <Geometry x:Key="ToolbarApplyIcon">M4,12 L9.5,17.5 L20,7</Geometry>
+    <Geometry x:Key="ToolbarCancelIcon">M6,6 L18,18 M18,6 L6,18</Geometry>
+
+    <Geometry x:Key="NavigationWorkspaceIcon">M5,3 H8 Q10,3 10,5 V8 Q10,10 8,10 H5 Q3,10 3,8 V5 Q3,3 5,3 Z M16,3 H19 Q21,3 21,5 V8 Q21,10 19,10 H16 Q14,10 14,8 V5 Q14,3 16,3 Z M5,14 H8 Q10,14 10,16 V19 Q10,21 8,21 H5 Q3,21 3,19 V16 Q3,14 5,14 Z M16,14 H19 Q21,14 21,16 V19 Q21,21 19,21 H16 Q14,21 14,19 V16 Q14,14 16,14 Z</Geometry>
+    <Geometry x:Key="NavigationHistoryIcon">M4,8 A9,9 0 1 1 3,15 M3,3 V8 H8 M12,7 V12 L16,14</Geometry>
+    <Geometry x:Key="NavigationSettingsIcon">M3,6 H7 M11,6 H21 M3,18 H13 M17,18 H21 M9,4 A2,2 0 1 1 9,8 A2,2 0 1 1 9,4 Z M15,16 A2,2 0 1 1 15,20 A2,2 0 1 1 15,16 Z</Geometry>
 
     <Style x:Key="ToolbarIconPathStyle" TargetType="Path">
         <Setter Property="Width" Value="{DynamicResource ToolbarIconSize}"/>
         <Setter Property="Height" Value="{DynamicResource ToolbarIconSize}"/>
         <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-        <Setter Property="StrokeThickness" Value="1.55"/>
+        <Setter Property="StrokeThickness" Value="1.6"/>
         <Setter Property="StrokeStartLineCap" Value="Round"/>
         <Setter Property="StrokeEndLineCap" Value="Round"/>
         <Setter Property="StrokeLineJoin" Value="Round"/>

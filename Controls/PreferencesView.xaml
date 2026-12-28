@@ -8,12 +8,29 @@
         <Style TargetType="ComboBox" BasedOn="{StaticResource AppComboBoxStyle}"/>
         <Style x:Key="DialogButton" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}"/>
         <Style x:Key="AccentDialogButton" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}"/>
+        <Style x:Key="SettingsHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,18,0,6" />
+        </Style>
     </UserControl.Resources>
 <DockPanel Background="{DynamicResource PageBrush}">
         <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,7,0,0">
             <Button Content="Cancel" Click="Cancel_Click" Style="{StaticResource DialogButton}" Margin="0,0,9,0" />
             <Button Content="Save changes" Click="Save_Click" Style="{StaticResource PrimaryButtonStyle}" />
         </WrapPanel>
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid>
+                <TextBox x:Name="FindSetting" Padding="32,4,34,4" TextChanged="FindSetting_Changed" KeyDown="FindSetting_KeyDown" AutomationProperties.Name="Search settings"/>
+                <Path Data="M10,3 A7,7 0 1 1 10,17 A7,7 0 1 1 10,3 M15,15 L21,21" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource MutedBrush}" Margin="10,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                <TextBlock x:Name="FindHint" Text="Search settings" Foreground="{DynamicResource MutedBrush}" Margin="34,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                <Button x:Name="ClearFind" Visibility="Collapsed" Width="30" HorizontalAlignment="Right" ToolTip="Clear search" Style="{StaticResource QuietButtonStyle}" Click="ClearFind_Click" Padding="8"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarCancelIcon}" Width="12" Height="12"/></Button>
+            </Grid>
+            <Button Grid.Column="1" Content="Restore defaults" Click="Defaults_Click" Margin="8,0,0,0"/>
+        </Grid>
+        <TextBlock DockPanel.Dock="Top" x:Name="FindStatus" Text="No settings found" Margin="0,0,0,8" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed"/>
         <TabControl x:Name="Tabs" Style="{StaticResource SettingsTabControlStyle}">
             <TabItem Header="General">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -21,13 +38,14 @@
                     <TextBlock Text="Application" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,9" />
                     <WrapPanel Margin="0,3,0,8">
                         <TextBlock Text="Interface language" Width="135" VerticalAlignment="Center" />
-                        <ComboBox x:Name="UiLanguageBox" Width="150" Height="36" SelectedValuePath="Tag">
+                        <ComboBox x:Name="UiLanguageBox" Width="180" Height="36" SelectedValuePath="Tag">
                             <ComboBoxItem Content="English" Tag="English" />
                             <ComboBoxItem Content="简体中文" Tag="简体中文" />
                             <ComboBoxItem Content="繁體中文" Tag="繁體中文" />
                         </ComboBox>
                     </WrapPanel>
                     <WrapPanel Margin="0,3,0,14"><TextBlock Text="Appearance" Width="135" VerticalAlignment="Center"/><ComboBox x:Name="AppearanceBox" Width="180" SelectedValuePath="Tag"><ComboBoxItem Content="Follow Windows" Tag="System"/><ComboBoxItem Content="Light" Tag="Light"/><ComboBoxItem Content="Dark" Tag="Dark"/></ComboBox></WrapPanel>
+                    <TextBlock Text="Startup and background" Style="{StaticResource SettingsHeading}" Margin="0,6,0,6" />
                     <CheckBox x:Name="RunOnStartupBox" Content="Run SnapAnchor on system startup" Margin="0,5" />
                     <CheckBox x:Name="RunAsAdministratorBox" Content="Always launch SnapAnchor as administrator" Margin="0,5" ToolTip="Windows will display a User Account Control prompt when SnapAnchor starts" />
                     <TextBlock Text="Applies the next time SnapAnchor starts. Windows will show a UAC confirmation prompt." Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="22,-1,0,4" />
@@ -44,93 +62,108 @@
             </TabItem>
             <TabItem Header="Capture">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Grid Margin="12" VerticalAlignment="Top">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="165" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="Selection border width" VerticalAlignment="Center" Margin="0,8" />
-                    <TextBox x:Name="BorderWidthBox" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
-                    <TextBlock Grid.Row="1" Text="Selection border color" VerticalAlignment="Center" Margin="0,8" />
-                    <controls:ColorField x:Name="BorderColorBox" Grid.Row="1" Grid.Column="1" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,6" />
-                    <TextBlock Grid.Row="2" Text="Screen mask color (ARGB)" VerticalAlignment="Center" Margin="0,8" />
-                    <controls:ColorField x:Name="MaskColorBox" Grid.Row="2" Grid.Column="1" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,6" />
-                    <CheckBox x:Name="CrossLinesBox" Grid.Row="3" Grid.ColumnSpan="2" Content="Show full-screen cross lines at the cursor" Margin="0,9" />
-                    <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Margin="0,5">
-                        <CheckBox x:Name="ShowSizeBox" Content="Show coordinate and size badge above the selection" Margin="0,4" />
-                        <CheckBox x:Name="ShowElementDetectionBox" Content="Show automatic window detection outline" Margin="0,4" ToolTip="Dim the screen and light the window under the cursor while capturing. Smooth on multi-monitor setups." />
-                        <CheckBox x:Name="DetectUiElementsBox" Content="Also detect small UI controls inside windows" Margin="0,4" ToolTip="Optional. Loads UI Automation for the hovered window in the background. Default off for smoothness. Tab still toggles during capture." />
-                        <CheckBox x:Name="ShowCaptureHintsBox" Content="Show capture shortcut hints" Margin="0,4" />
-                        <CheckBox x:Name="EnableColorMagnifierBox" Content="Enable colour picker / magnifier" Margin="0,4" ToolTip="Shows a pixel-perfect magnifier near the cursor while capturing. Press C to copy the colour, Shift to switch RGB/HEX." />
-                        <CheckBox x:Name="HdrColorCorrectionBox" Content="Correct washed-out colours on HDR displays" Margin="0,4" ToolTip="Applies a conservative local tone correction only when Windows reports that HDR is active." />
-                        <CheckBox x:Name="PreferDxgiCaptureBox" Content="Retry with DXGI when GDI capture looks blank" Margin="0,4" ToolTip="Keeps GDI as the fast path. When enabled, retries with Desktop Duplication only if the GDI frame looks mostly blank (hard full-screen DirectX cases)." />
-                    </StackPanel>
-                    <TextBlock Grid.Row="5" Text="Long capture frames" VerticalAlignment="Center" Margin="0,8" />
-                    <TextBox x:Name="ScrollFramesBox" Grid.Row="5" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
-                    <TextBlock Grid.Row="6" Text="Scroll pause (ms)" VerticalAlignment="Center" Margin="0,8" />
-                    <TextBox x:Name="ScrollDelayBox" Grid.Row="6" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
-                    <TextBlock Grid.Row="7" Text="Wheel clicks per frame" VerticalAlignment="Center" Margin="0,8" />
-                    <TextBox x:Name="ScrollClicksBox" Grid.Row="7" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
-                    <Separator Grid.Row="8" Grid.ColumnSpan="2" Margin="0,12,0,8" />
-                    <CheckBox x:Name="ExcludeSnapAnchorBox" Grid.Row="9" Grid.ColumnSpan="2" Content="Exclude SnapAnchor pins and controls from screenshots and recordings" Margin="0,7" />
-                    <TextBlock Grid.Row="10" Text="Exclude a running app" VerticalAlignment="Center" Margin="0,8" />
-                    <DockPanel Grid.Row="10" Grid.Column="1" Margin="0,4">
-                        <Button DockPanel.Dock="Right" Content="Add" Click="AddExcludedApp_Click" Style="{StaticResource AccentDialogButton}" Margin="8,0,0,0" Padding="13,5" />
-                        <ComboBox x:Name="RunningAppsBox" Height="36" DisplayMemberPath="DisplayName" SelectedValuePath="ProcessName" />
-                    </DockPanel>
-                    <TextBlock Grid.Row="11" Text="Covered in still screenshots" VerticalAlignment="Top" Margin="0,10" />
-                    <Grid Grid.Row="11" Grid.Column="1" Margin="0,4">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <ListBox x:Name="ExcludedAppsList" Height="74" />
-                        <Button Grid.Column="1" Content="Remove" Click="RemoveExcludedApp_Click" Style="{StaticResource DialogButton}" Margin="8,0,0,0" Padding="11,5" VerticalAlignment="Top" />
+                <StackPanel Margin="12">
+                    <TextBlock Text="Selection appearance" Style="{StaticResource SettingsHeading}" Margin="0,0,0,6" />
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <TextBlock Text="Selection border width" VerticalAlignment="Center" Margin="0,8" />
+                        <TextBox x:Name="BorderWidthBox" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
+                        <TextBlock Grid.Row="1" Text="Selection border color" VerticalAlignment="Center" Margin="0,8" />
+                        <controls:ColorField x:Name="BorderColorBox" Grid.Row="1" Grid.Column="1" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,6" />
+                        <TextBlock Grid.Row="2" Text="Screen mask color (ARGB)" VerticalAlignment="Center" Margin="0,8" />
+                        <controls:ColorField x:Name="MaskColorBox" Grid.Row="2" Grid.Column="1" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,6" />
                     </Grid>
-                    <TextBlock Grid.Row="12" Grid.ColumnSpan="2" Text="Windows lets SnapAnchor hide its own windows from video capture. Other applications are securely covered in still screenshots; video exclusion also requires privacy support from that application." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,4" />
-                </Grid>
+                    <TextBlock Text="On-screen guides" Style="{StaticResource SettingsHeading}" />
+                    <CheckBox x:Name="CrossLinesBox" Content="Show full-screen cross lines at the cursor" Margin="0,4" />
+                    <CheckBox x:Name="ShowSizeBox" Content="Show coordinate and size badge above the selection" Margin="0,4" />
+                    <CheckBox x:Name="ShowElementDetectionBox" Content="Show automatic window detection outline" Margin="0,4" ToolTip="Dim the screen and light the window under the cursor while capturing. Smooth on multi-monitor setups." />
+                    <CheckBox x:Name="DetectUiElementsBox" Content="Also detect small UI controls inside windows" Margin="0,4" ToolTip="Optional. Loads UI Automation for the hovered window in the background. Default off for smoothness. Tab still toggles during capture." />
+                    <CheckBox x:Name="ShowCaptureHintsBox" Content="Show capture shortcut hints" Margin="0,4" />
+                    <CheckBox x:Name="EnableColorMagnifierBox" Content="Enable colour picker / magnifier" Margin="0,4" ToolTip="Shows a pixel-perfect magnifier near the cursor while capturing. Press C to copy the colour, Shift to switch RGB/HEX." />
+                    <TextBlock Text="Image quality" Style="{StaticResource SettingsHeading}" />
+                    <CheckBox x:Name="HdrColorCorrectionBox" Content="Correct washed-out colours on HDR displays" Margin="0,4" ToolTip="Applies a conservative local tone correction only when Windows reports that HDR is active." />
+                    <CheckBox x:Name="PreferDxgiCaptureBox" Content="Retry blank frames and device errors with DXGI" Margin="0,4" ToolTip="Try Desktop Duplication if a frame is blank or the display device changes." />
+                    <TextBlock Text="Long scrolling capture" Style="{StaticResource SettingsHeading}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Long capture frames" VerticalAlignment="Center" Margin="0,8" />
+                        <TextBox x:Name="ScrollFramesBox" Grid.Row="0" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
+                        <TextBlock Grid.Row="1" Text="Scroll pause (ms)" VerticalAlignment="Center" Margin="0,8" />
+                        <TextBox x:Name="ScrollDelayBox" Grid.Row="1" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
+                        <TextBlock Grid.Row="2" Text="Wheel clicks per frame" VerticalAlignment="Center" Margin="0,8" />
+                        <TextBox x:Name="ScrollClicksBox" Grid.Row="2" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
+                    </Grid>
+                    <TextBlock Text="Privacy and exclusions" Style="{StaticResource SettingsHeading}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <CheckBox x:Name="ExcludeSnapAnchorBox" Grid.Row="0" Grid.ColumnSpan="2" Content="Exclude SnapAnchor pins and controls from screenshots and recordings" Margin="0,7" />
+                        <TextBlock Grid.Row="1" Text="Exclude a running app" VerticalAlignment="Center" Margin="0,8" />
+                        <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,4">
+                            <Button DockPanel.Dock="Right" Content="Add" Click="AddExcludedApp_Click" Style="{StaticResource AccentDialogButton}" Margin="8,0,0,0" Padding="13,5" />
+                            <ComboBox x:Name="RunningAppsBox" Height="36" DisplayMemberPath="DisplayName" SelectedValuePath="ProcessName" />
+                        </DockPanel>
+                        <TextBlock Grid.Row="2" Text="Covered in still screenshots" VerticalAlignment="Top" Margin="0,10" />
+                        <Grid Grid.Row="2" Grid.Column="1" Margin="0,4">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <ListBox x:Name="ExcludedAppsList" Height="74" />
+                            <Button Grid.Column="1" Content="Remove" Click="RemoveExcludedApp_Click" Style="{StaticResource DialogButton}" Margin="8,0,0,0" Padding="11,5" VerticalAlignment="Top" />
+                        </Grid>
+                        <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="Windows lets SnapAnchor hide its own windows from video capture. Other applications are securely covered in still screenshots; video exclusion also requires privacy support from that application." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,4" />
+                    </Grid>
+                </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem Header="Toolbar">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Grid x:Name="ToolbarSettingsGrid" Margin="10" VerticalAlignment="Top">
+                <Grid x:Name="ToolbarSettingsGrid" Margin="10,4" VerticalAlignment="Top">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <WrapPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,10">
-                        <TextBlock Text="Toolbar size" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <ComboBox x:Name="ToolbarSizeBox" Width="118" Height="36" SelectedValuePath="Tag">
-                            <ComboBoxItem Content="Compact" Tag="Compact" />
-                            <ComboBoxItem Content="Standard" Tag="Standard" />
-                            <ComboBoxItem Content="Large" Tag="Large" />
-                        </ComboBox>
-                        <TextBlock Text="Automatically follows Windows display scaling." Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                    </WrapPanel>
+                    <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,10">
+                        <WrapPanel>
+                            <TextBlock Text="Toolbar size" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <ComboBox x:Name="ToolbarSizeBox" Width="118" Height="36" SelectedValuePath="Tag" ToolTip="Automatically follows Windows display scaling.">
+                                <ComboBoxItem Content="Compact" Tag="Compact" />
+                                <ComboBoxItem Content="Standard" Tag="Standard" />
+                                <ComboBoxItem Content="Large" Tag="Large" />
+                            </ComboBox>
+                        </WrapPanel>
+                        <CheckBox x:Name="ShowAllCaptureToolsBox" Content="Show all enabled tools on the capture bar" Margin="0,12,0,0" />
+                        <TextBlock Text="The compact bar keeps extra tools under More (…). Move your favourites up to keep them visible." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Margin="26,4,0,0"/>
+                    </StackPanel>
                     <StackPanel x:Name="AnnotationToolbarSettingsPanel" Grid.Row="1" Grid.Column="0">
-                        <TextBlock Text="Annotation toolbar" FontSize="15" FontWeight="SemiBold" />
-                        <TextBlock Text="Drawing tools shown directly in the first capture row." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,8" />
-                        <Grid HorizontalAlignment="Left">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <ListBox x:Name="ToolbarToolsList" Height="200" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" SelectionMode="Single" />
-                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
-                                <Button Content="▲" ToolTip="Move up" Click="MoveToolbarUp_Click" Style="{StaticResource DialogButton}" Width="36" Padding="0" Margin="0,0,0,5" />
-                                <Button Content="▼" ToolTip="Move down" Click="MoveToolbarDown_Click" Style="{StaticResource DialogButton}" Width="36" Padding="0" />
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button ToolTip="Move up" Click="MoveToolbarUp_Click" Style="{StaticResource QuietButtonStyle}" Width="30" Height="30" Padding="0">
+                                    <Path Data="M1,7 L6,2 L11,7" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                </Button>
+                                <Button ToolTip="Move down" Click="MoveToolbarDown_Click" Style="{StaticResource QuietButtonStyle}" Width="30" Height="30" Padding="0">
+                                    <Path Data="M1,2 L6,7 L11,2" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                </Button>
                             </StackPanel>
-                        </Grid>
+                            <TextBlock Text="Annotation toolbar" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="Drawing tools for screenshots." />
+                        </DockPanel>
+                        <ListBox x:Name="ToolbarToolsList" Height="188" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                         <WrapPanel Margin="0,8,0,0">
                             <Button Content="Enable all" Click="EnableAllToolbar_Click" Style="{StaticResource DialogButton}" Margin="0,0,7,0" />
                             <Button Content="Default" Click="ResetToolbar_Click" Style="{StaticResource DialogButton}" />
                         </WrapPanel>
                     </StackPanel>
                     <StackPanel x:Name="CaptureToolbarSettingsPanel" Grid.Row="1" Grid.Column="2">
-                        <TextBlock Text="Capture toolbar" FontSize="15" FontWeight="SemiBold" />
-                        <TextBlock Text="Output actions shown after the drawing tools." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,8" />
-                        <Grid HorizontalAlignment="Left">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="210" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <ListBox x:Name="CaptureToolbarToolsList" Height="200" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" SelectionMode="Single" />
-                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
-                                <Button Content="▲" ToolTip="Move up" Click="MoveCaptureToolbarUp_Click" Style="{StaticResource DialogButton}" Width="36" Padding="0" Margin="0,0,0,5" />
-                                <Button Content="▼" ToolTip="Move down" Click="MoveCaptureToolbarDown_Click" Style="{StaticResource DialogButton}" Width="36" Padding="0" />
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button ToolTip="Move up" Click="MoveCaptureToolbarUp_Click" Style="{StaticResource QuietButtonStyle}" Width="30" Height="30" Padding="0">
+                                    <Path Data="M1,7 L6,2 L11,7" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                </Button>
+                                <Button ToolTip="Move down" Click="MoveCaptureToolbarDown_Click" Style="{StaticResource QuietButtonStyle}" Width="30" Height="30" Padding="0">
+                                    <Path Data="M1,2 L6,7 L11,2" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                </Button>
                             </StackPanel>
-                        </Grid>
+                            <TextBlock Text="Capture toolbar" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="Actions for the finished capture." />
+                        </DockPanel>
+                        <ListBox x:Name="CaptureToolbarToolsList" Height="188" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                         <WrapPanel Margin="0,8,0,0">
                             <Button Content="Enable all" Click="EnableAllCaptureToolbar_Click" Style="{StaticResource DialogButton}" Margin="0,0,7,0" />
                             <Button Content="Default" Click="ResetCaptureToolbar_Click" Style="{StaticResource DialogButton}" />
@@ -187,6 +220,8 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="12">
                     <TextBlock Text="Capture history" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
+                    <CheckBox x:Name="SaveContextBox" Content="Keep a full desktop image with each region capture" Margin="0,0,0,5"/>
+                    <TextBlock Text="Off by default. Existing images are kept. Private capture skips history and auto-save." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="26,0,0,18"/>
                     <TextBlock Text="Maximum saved captures" />
                     <TextBox x:Name="HistoryLimitBox" Width="110" Height="36" HorizontalAlignment="Left" Padding="7,5" Margin="0,6,0,12" />
                     <TextBlock Text="Completed captures are stored locally. When the limit is reached, the oldest captures are removed automatically." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="500" HorizontalAlignment="Left" LineHeight="20" />
@@ -221,7 +256,7 @@
                     </Grid>
                     <TextBlock Text="Quick-save folder" />
                     <DockPanel Margin="0,5,0,12"><Button DockPanel.Dock="Right" Content="Browse" Click="BrowseQuick_Click" Style="{StaticResource AccentDialogButton}" Margin="8,0,0,0" /><TextBox x:Name="QuickFolderBox" Height="36" Padding="7,5" /></DockPanel>
-                    <CheckBox x:Name="SaveNotificationBox" Content="Show a notification after quick save" Margin="0,5,0,14" />
+                    <CheckBox x:Name="SaveNotificationBox" Content="Show a notification after copying or saving" Margin="0,5,0,14" />
                     <CheckBox x:Name="AutoSaveBox" Content="Automatically save every completed capture" Margin="0,5,0,10" />
                     <TextBlock Text="Automatic-save folder" />
                     <DockPanel Margin="0,5,0,0"><Button DockPanel.Dock="Right" Content="Browse" Click="BrowseAuto_Click" Style="{StaticResource AccentDialogButton}" Margin="8,0,0,0" /><TextBox x:Name="AutoFolderBox" Height="36" Padding="7,5" /></DockPanel>
@@ -262,7 +297,10 @@
                     <TextBlock Grid.Row="5" Text="Hide/show all pins" VerticalAlignment="Center" Margin="0,8" /><ComboBox x:Name="TogglePinsHotkeyBox" Grid.Row="5" Grid.Column="1" Height="36" Margin="0,6" DisplayMemberPath="DisplayName" SelectedValuePath="Name" />
                     <TextBlock Grid.Row="6" Text="Record region" VerticalAlignment="Center" Margin="0,8" /><ComboBox x:Name="RecordingHotkeyBox" Grid.Row="6" Grid.Column="1" Height="36" Margin="0,6" DisplayMemberPath="DisplayName" SelectedValuePath="Name" />
                     <TextBlock Grid.Row="7" Text="Colour picker" VerticalAlignment="Center" Margin="0,8" /><ComboBox x:Name="ColorMagnifierHotkeyBox" Grid.Row="7" Grid.Column="1" Height="36" Margin="0,6" DisplayMemberPath="DisplayName" SelectedValuePath="Name" />
-                    <Separator Grid.Row="8" Grid.ColumnSpan="2" Margin="0,10,0,8" />
+                    <StackPanel Grid.Row="8" Grid.ColumnSpan="2">
+                        <TextBlock x:Name="HotkeyWarning" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                        <Separator Margin="0,10,0,8"/>
+                    </StackPanel>
                     <TextBlock Grid.Row="9" Text="Ignore shortcuts in app" VerticalAlignment="Center" Margin="0,8" />
                     <DockPanel Grid.Row="9" Grid.Column="1" Margin="0,4">
                         <Button DockPanel.Dock="Right" Content="Add" Click="AddHotkeyExcludedApp_Click" Style="{StaticResource AccentDialogButton}" Margin="8,0,0,0" Padding="13,5" />

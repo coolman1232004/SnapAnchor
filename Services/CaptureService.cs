@@ -53,18 +53,25 @@ internal static partial class CaptureService
             ExcludeSnapAnchorFromCapture = current.ExcludeSnapAnchorFromCapture,
             CaptureExcludedProcesses = current.CaptureExcludedProcesses.ToList()
         });
-        // GDI first (fast path). DXGI only when opted in and GDI looks blank —
-        // hard full-screen DirectX cases — never as the default hot path.
-        var source = CaptureBoundsGdi(bounds, includeCursor);
-        if (settings.PreferDxgiCapture && LooksMostlyBlank(source) &&
-            DxgiCaptureService.TryCapture(bounds, includeCursor, out var dxgiImage) &&
-            dxgiImage is not null &&
-            !LooksMostlyBlank(dxgiImage))
-        {
-            source = dxgiImage;
-        }
+        var source = ReadFrame(settings.PreferDxgiCapture, () => CaptureBoundsGdi(bounds, includeCursor),
+            () => DxgiCaptureService.TryCapture(bounds, includeCursor, out var frame) ? frame : null);
 
         return FinalizeCapture(source, bounds, settings);
+    }
+
+    internal static BitmapSource ReadFrame(bool allowRetry, Func<BitmapSource> gdi, Func<BitmapSource?> dxgi)
+    {
+        BitmapSource frame;
+        try { frame = gdi(); }
+        catch (System.ComponentModel.Win32Exception ex) when (allowRetry && ex.NativeErrorCode is 6 or 31 or 87)
+        {
+            // Never retry access denials or return a synthetic black frame on failure.
+            if (dxgi() is { } alternate && !LooksMostlyBlank(alternate)) return alternate;
+            throw;
+        }
+        if (allowRetry && LooksMostlyBlank(frame) && dxgi() is { } retry && !LooksMostlyBlank(retry))
+            return retry;
+        return frame;
     }
 
     private static BitmapSource FinalizeCapture(BitmapSource source, Drawing.Rectangle bounds, AppSettings settings)

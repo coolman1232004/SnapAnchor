@@ -322,9 +322,9 @@ public partial class PinnedImageWindow
         foreach (var visual in layer.Children.OfType<Border>())
         {
             var selected = visual.Tag is int index && index >= start && index <= end;
-            visual.Background = selected ? new SolidColorBrush(Color.FromArgb(92, 51, 136, 255)) : Brushes.Transparent;
-            visual.BorderBrush = selected ? new SolidColorBrush(Color.FromArgb(210, 51, 136, 255)) : Brushes.Transparent;
-            visual.BorderThickness = selected ? new Thickness(0.8) : new Thickness(0);
+            var accent = (TryFindResource("AccentBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0, 103, 192);
+            visual.Background = selected ? new SolidColorBrush(Color.FromArgb(64, accent.R, accent.G, accent.B)) : Brushes.Transparent;
+            visual.BorderThickness = new Thickness(0);
         }
     }
 
@@ -341,7 +341,9 @@ public partial class PinnedImageWindow
         var end = Math.Clamp(Math.Max(_textSelectionAnchor.Value, _textSelectionEnd.Value), 0, regions.Count - 1);
         var bounds = regions[start];
         for (var index = start + 1; index <= end; index++) bounds.Union(regions[index]);
-        TextSelectionToolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        TextSelectionToolbar.Visibility = Visibility.Hidden;
+        TextSelectionToolbar.MaxWidth = Math.Max(1, root.ActualWidth - 8);
+        TextSelectionToolbar.Measure(new Size(TextSelectionToolbar.MaxWidth, double.PositiveInfinity));
         var toolbarSize = TextSelectionToolbar.DesiredSize;
         var below = default(Point);
         var above = default(Point);
@@ -366,7 +368,7 @@ public partial class PinnedImageWindow
         if (reanchor || position is null)
         {
             var anchorLeft = Math.Clamp(below.X, 4, maximumLeft);
-            var anchorTop = below.Y + toolbarSize.Height <= viewport.Height - 4 ? below.Y : Math.Max(4, above.Y);
+            var anchorTop = above.Y >= 4 ? above.Y : below.Y;
             position = new Point(anchorLeft, anchorTop);
         }
         return new Point(Math.Clamp(position.Value.X, 4, maximumLeft), Math.Clamp(position.Value.Y, 4, maximumTop));
@@ -425,6 +427,17 @@ public partial class PinnedImageWindow
 
     private void CopySelectedText_Click(object sender, RoutedEventArgs e) => CopySelectedText();
 
+    private void EditRecognizedText_Click(object sender, RoutedEventArgs e) => BeginRecognitionMode();
+
+    private void SelectAllRecognizedText()
+    {
+        if (_recognizedWords.Count == 0) return;
+        _textSelectionAnchor = 0;
+        _textSelectionEnd = _recognizedWords.Count - 1;
+        UpdateRecognizedTextSelectionVisuals();
+        PositionTextSelectionToolbar(reanchor: true);
+    }
+
     private void CopyAllRecognizedText_Click(object sender, RoutedEventArgs e)
     {
         CopyRecognizedText(_selectableTextResult?.Text?.Trim());
@@ -440,9 +453,10 @@ public partial class PinnedImageWindow
     private void CopyRecognizedText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
-        Clipboard.SetText(text);
+        try { ClipboardWriter.SetText(text); }
+        catch (Exception ex) { ShowPinStatus(ex.Message); return; }
         ClearRecognizedTextSelection();
-        ShowPinStatus("Copied");
+        ShowPinStatus(L("Copied"));
     }
 
 }

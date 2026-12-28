@@ -111,6 +111,7 @@ public partial class AnnotationEditorControl : UserControl
         _items = items?.Select(item => item.Clone()).ToList() ?? [];
         _undo.Clear();
         _redo.Clear();
+        UpdateHistoryButtons();
         _selectedId = null;
         _activeId = null;
         _nextNumber = Math.Max(1, _items.Where(item => item.Kind == AnnotationKind.Number).Select(item => int.TryParse(item.Text, out var value) ? value + 1 : 1).DefaultIfEmpty(1).Max());
@@ -200,9 +201,27 @@ public partial class AnnotationEditorControl : UserControl
         RenderAnnotations();
     }
 
+    private void OpenPalette_Click(object sender, RoutedEventArgs e)
+    {
+        PalettePopup.Placement = _captureOverlayMode &&
+            SelectedColorPreview.TranslatePoint(new Point(), this).Y < _captureSurfaceBounds.Top
+            ? PlacementMode.Top : PlacementMode.Bottom;
+        PalettePopup.IsOpen = true;
+        PaletteGrid.Children.OfType<Button>().First().Focus();
+    }
+
+    private void Palette_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        PalettePopup.IsOpen = false;
+        SelectedColorPreview.Focus();
+        e.Handled = true;
+    }
+
     private void PaletteColor_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string color }) return;
+        PalettePopup.IsOpen = false;
         SetSelectedColor(color);
         ApplyTextEditorStyle();
         ApplyStyleToSelected();
@@ -211,6 +230,7 @@ public partial class AnnotationEditorControl : UserControl
 
     private void SelectedColorPreview_Click(object sender, RoutedEventArgs e)
     {
+        PalettePopup.IsOpen = false;
         using var dialog = new System.Windows.Forms.ColorDialog { FullOpen = true };
         if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
         SetSelectedColor($"#FF{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}");
@@ -234,9 +254,21 @@ public partial class AnnotationEditorControl : UserControl
         double[] sizes = _tool is "Eraser" or "Blur"
             ? [8, 12, 18, 24, 32, 48, 64, 96]
             : [1, 2, 4, 6, 10, 16, 21, 24];
-        var index = Array.FindIndex(sizes, size => size > ThicknessSlider.Value + 0.1);
-        ThicknessSlider.Value = index < 0 ? sizes[0] : sizes[index];
-        UpdateToolSizeLabels();
+        var target = (Button)sender;
+        var menu = new ContextMenu
+        {
+            PlacementTarget = target,
+            Placement = _captureOverlayMode && target.TranslatePoint(new Point(), this).Y < _captureSurfaceBounds.Top
+                ? PlacementMode.Top : PlacementMode.Bottom
+        };
+        if (!SystemParameters.HighContrast) menu.SetResourceReference(StyleProperty, "CaptureContextMenu");
+        foreach (var size in sizes)
+        {
+            var option = new MenuItem { Header = $"{size} px", IsChecked = Math.Abs(ThicknessSlider.Value - size) < 0.1 };
+            option.Click += (_, _) => { ThicknessSlider.Value = size; UpdateToolSizeLabels(); };
+            menu.Items.Add(option);
+        }
+        menu.IsOpen = true;
     }
 
     private void UpdateToolSizeLabels()
@@ -300,7 +332,11 @@ public partial class AnnotationEditorControl : UserControl
         var wasLoading = _loadingStyle;
         _loadingStyle = true;
         ThicknessSlider.Maximum = tool is "Eraser" or "Blur" ? 96 : 24;
-        ThicknessSlider.Value = Math.Clamp(_toolSizes.GetValueOrDefault(ToolSizeKey(tool), 4), 1, ThicknessSlider.Maximum);
+        var style = _settings.ToolAppearances.GetValueOrDefault(tool);
+        SetSelectedColor(style?.Color ?? "#FFEF4444");
+        ObjectOpacitySlider.Value = Math.Clamp(style?.Opacity ?? _settings.AnnotationOpacity, 20, 100);
+        ThicknessSlider.Value = Math.Clamp(style?.Size ?? _toolSizes.GetValueOrDefault(ToolSizeKey(tool), 4), 1, ThicknessSlider.Maximum);
+        EffectShapeBox.SelectedValue = tool == "Magnify" ? "Ellipse" : "Rectangle";
         if (tool is "Text" or "Callout")
         {
             TextSizeBox.SelectedValue = Math.Clamp((int)Math.Round(ThicknessSlider.Value * 4), 9, 72).ToString();
@@ -427,8 +463,10 @@ public partial class AnnotationEditorControl : UserControl
         EraserOptionsPanel.Visibility = tool == "Eraser" ? Visibility.Visible : Visibility.Collapsed;
         ColorPalettePanel.Visibility = tool is "Rectangle" or "Ellipse" or "Arrow" or "Line" or "Pencil" or "Marker" or "Text" or "Callout" or "Number" or "Magnify"
             ? Visibility.Visible : Visibility.Collapsed;
+        ObjectOpacitySlider.Visibility = ColorPalettePanel.Visibility;
         PropertiesToolbarFrame.Visibility = tool is "Select" or "None" ? Visibility.Collapsed : Visibility.Visible;
         UpdateStyleButtons();
+        CaptureToolbarLayoutChanged?.Invoke(this, EventArgs.Empty);
         if (_captureOverlayMode) Dispatcher.BeginInvoke(LayoutCaptureOverlay);
     }
 
@@ -828,6 +866,14 @@ public partial class AnnotationEditorControl : UserControl
         }
         else
         {
+            if (item.Kind == AnnotationKind.Magnify && item.EffectShape == "Ellipse")
+            {
+                var diameter = Math.Min(Math.Max(Math.Abs(point.X - _start.X), Math.Abs(point.Y - _start.Y)),
+                    Math.Min(point.X < _start.X ? _start.X : Surface.Width - _start.X,
+                             point.Y < _start.Y ? _start.Y : Surface.Height - _start.Y));
+                point = new Point(_start.X + (point.X < _start.X ? -diameter : diameter),
+                    _start.Y + (point.Y < _start.Y ? -diameter : diameter));
+            }
             item.X = Math.Min(_start.X, point.X);
             item.Y = Math.Min(_start.Y, point.Y);
             item.Width = Math.Abs(point.X - _start.X);

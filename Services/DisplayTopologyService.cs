@@ -58,7 +58,21 @@ internal static class DisplayTopologyService
         bool useWorkingArea = false)
     {
         if (monitors.Count == 0) return preferredPanel;
+        var work = PanelAreaForSelection(selection, monitors, useWorkingArea);
+        var width = Math.Min(preferredPanel.Width, work.Width);
+        var height = Math.Min(preferredPanel.Height, work.Height);
+        var left = Math.Clamp(preferredPanel.Left, work.Left, work.Right - width);
+        var top = Math.Clamp(preferredPanel.Top, work.Top, work.Bottom - height);
+        return new Drawing.Rectangle(left, top, Math.Max(1, width), Math.Max(1, height));
+    }
 
+    internal static Drawing.Rectangle PanelAreaForSelection(Drawing.Rectangle selection)
+        => PanelAreaForSelection(selection, EnumerateMonitorBoundsPixels(), useWorkingArea: true);
+
+    internal static Drawing.Rectangle PanelAreaForSelection(Drawing.Rectangle selection,
+        IReadOnlyList<Drawing.Rectangle> monitors, bool useWorkingArea = false)
+    {
+        if (monitors.Count == 0) return VirtualBoundsPixels();
         Drawing.Rectangle best = monitors[0];
         long bestArea = -1;
         foreach (var monitor in monitors)
@@ -89,11 +103,7 @@ internal static class DisplayTopologyService
         work = Drawing.Rectangle.Intersect(work, best);
         if (work.Width < 1 || work.Height < 1) work = best;
 
-        var width = Math.Min(preferredPanel.Width, work.Width);
-        var height = Math.Min(preferredPanel.Height, work.Height);
-        var left = Math.Clamp(preferredPanel.Left, work.Left, work.Right - width);
-        var top = Math.Clamp(preferredPanel.Top, work.Top, work.Bottom - height);
-        return new Drawing.Rectangle(left, top, Math.Max(1, width), Math.Max(1, height));
+        return work;
     }
 
     private static long DistanceSquared(int x, int y, Drawing.Rectangle monitor)

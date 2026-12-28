@@ -20,3 +20,8 @@ if (-not $runner) { throw "Smoke-test runner was not found under $outputRoot" }
 
 dotnet $runner.FullName
 if ($LASTEXITCODE -ne 0) { throw "Smoke-test suite failed with exit code $LASTEXITCODE." }
+
+foreach ($mode in @('--workspace-ui', '--capture-usability')) {
+    dotnet $runner.FullName $mode
+    if ($LASTEXITCODE -ne 0) { throw "UI smoke tests ($mode) failed with exit code $LASTEXITCODE." }
+}

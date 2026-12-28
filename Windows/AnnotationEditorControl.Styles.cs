@@ -184,7 +184,8 @@ public partial class AnnotationEditorControl
     {
         _settings.AnnotationFillEnabled = _fillEnabled;
         _settings.AnnotationFillOpacity = (int)Math.Round(SelectedFillOpacity() * 100);
-        _settings.AnnotationOpacity = (int)Math.Round(ObjectOpacitySlider.Value);
+        if (_tool is not ("Select" or "None"))
+            _settings.ToolAppearances[_tool] = new ToolAppearance(_selectedColor, ThicknessSlider.Value, ObjectOpacitySlider.Value);
         _settings.AnnotationDashed = _dashed;
         _settings.AnnotationArrowHeads = ArrowHeadsBox.SelectedValue as string ?? "End";
         _settings.AnnotationStylePreset = StylePresetBox.SelectedValue as string ?? "Outline";

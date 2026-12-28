@@ -18,7 +18,8 @@ internal static class RecognitionService
         internal readonly TesseractEngine Engine;
         internal EngineHolder(string dataPath, string language)
         {
-            Engine = new TesseractEngine(dataPath, language, EngineMode.LstmOnly);
+            Engine = new TesseractEngine(dataPath, language == "numbers" ? "eng" : language, EngineMode.LstmOnly);
+            if (language == "numbers") Engine.SetVariable("tessedit_char_whitelist", "0123456789.,:+-/()$%£¥€ ");
             Engine.SetVariable("preserve_interword_spaces", "1");
             Engine.SetVariable("user_defined_dpi", "300");
         }
@@ -67,7 +68,8 @@ internal static class RecognitionService
             if (!Directory.Exists(dataPath))
                 throw new DirectoryNotFoundException(LocalizationService.Current("OCR language files are missing."));
 
-            var normalizedLanguage = NormalizeLanguage(language);
+            var numeric = language == "numbers";
+            var normalizedLanguage = numeric ? "numbers" : NormalizeLanguage(language);
             var lazy = Engines.GetOrAdd(normalizedLanguage, key => new Lazy<EngineHolder>(() => new EngineHolder(dataPath, key), LazyThreadSafetyMode.ExecutionAndPublication));
             EngineHolder holder;
             try { holder = lazy.Value; }
@@ -91,12 +93,16 @@ internal static class RecognitionService
 
                 // Small glyphs benefit considerably from a lossless 2x OCR
                 // surface. Word boxes are mapped back to the original pixels.
-                if (best.Score < 52 && image.PixelWidth <= 1800 && image.PixelHeight <= 1400)
+                if ((numeric || best.Score < 52 || best.Words.Any(w => w.Text.Any(char.IsDigit) && w.Confidence < 85)) && image.PixelWidth <= 1800 && image.PixelHeight <= 1400)
                 {
                     var scaled = Scale(image, 2);
-                    best = Better(best, Process(holder.Engine, scaled, PageSegMode.Auto, 2, 0,
-                        image.PixelWidth, image.PixelHeight, cancellationToken));
+                    var enlarged = Process(holder.Engine, scaled, PageSegMode.Auto, 2, 0,
+                        image.PixelWidth, image.PixelHeight, cancellationToken);
+                    best = Better(best, enlarged);
                 }
+
+                if (!numeric && best.Score >= 42)
+                    best = CheckMixedDigits(holder.Engine, image, best, cancellationToken);
 
                 if (best.Score < 42 && detectOrientation)
                 {
@@ -146,6 +152,35 @@ internal static class RecognitionService
         }
 
         return new RecognitionResult(text, barcodeText, barcodeFormat, string.Join(Environment.NewLine, errors), words);
+    }
+
+    // Limit extra OCR work to ambiguous tokens. Keep substitutions marked for review.
+    private static OcrCandidate CheckMixedDigits(TesseractEngine engine, BitmapSource image, OcrCandidate result, CancellationToken token)
+    {
+        var words = result.Words.ToArray();
+        var text = result.Text;
+        int offset = 0, retries = 0;
+        for (int i = 0; i < words.Length && retries < 6; i++)
+        {
+            var word = words[i];
+            var index = text.IndexOf(word.Text, offset, StringComparison.Ordinal);
+            if (index < 0) continue;
+            offset = index + word.Text.Length;
+            if (word.Confidence >= 90 || word.Text.Length < 4 || word.Text.Count(char.IsDigit) != word.Text.Length - 1 ||
+                word.Text.Any(c => ".,:/+-".Contains(c)) || word.Width > 900 || word.Height > 240) continue;
+            retries++;
+            const int pad = 8;
+            var area = new Int32Rect(Math.Max(0, word.X - pad), Math.Max(0, word.Y - pad), word.Width + 2 * pad, word.Height + 2 * pad);
+            var crop = CaptureService.Crop(image, area);
+            var retry = Better(Process(engine, crop, PageSegMode.Auto, 1, 0, crop.PixelWidth, crop.PixelHeight, token),
+                Process(engine, Scale(crop, 2), PageSegMode.Auto, 2, 0, crop.PixelWidth, crop.PixelHeight, token));
+            if (retry.Words.Count != 1 || retry.Words[0].Confidence < Math.Max(75, word.Confidence - 0.5) ||
+                retry.Text.Length != word.Text.Length || !retry.Text.All(char.IsDigit) ||
+                word.Text.Where((c, j) => char.IsDigit(c) && c != retry.Text[j]).Any()) continue;
+            words[i] = word with { Text = retry.Text, Confidence = Math.Min(84, retry.Words[0].Confidence) };
+            text = text.Remove(index, word.Text.Length).Insert(index, retry.Text);
+        }
+        return result with { Text = text, Words = words };
     }
 
     private static OcrCandidate Process(TesseractEngine engine, BitmapSource image, PageSegMode mode, double scale,

@@ -5,6 +5,6 @@
         <Button Click="Choose_Click" Padding="7" Margin="0,0,6,0" ToolTip="Choose color" AutomationProperties.Name="Choose color">
             <Border x:Name="Swatch" Width="20" Height="20" CornerRadius="3" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1"/>
         </Button>
-        <TextBox x:Name="ValueBox" Grid.Column="1" Text="{Binding Text, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Color (ARGB)"/>
+        <TextBox x:Name="ValueBox" Grid.Column="1" FontFamily="Consolas" FontSize="13" Padding="8,5" Text="{Binding Text, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Color (ARGB)"/>
     </Grid>
 </UserControl>

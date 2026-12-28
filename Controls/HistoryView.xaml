@@ -1,16 +1,19 @@
 <UserControl x:Class="SnapAnchor.Controls.HistoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" FontSize="14">
+             Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" FontSize="14" PreviewKeyDown="History_PreviewKeyDown">
     <UserControl.Resources><Style TargetType="TextBox" BasedOn="{StaticResource AppTextBoxStyle}"/><Style TargetType="ComboBox" BasedOn="{StaticResource AppComboBoxStyle}"/></UserControl.Resources>
     <Grid x:Name="HistoryRoot">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Grid Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center"><TextBlock x:Name="HeadingText" Text="Capture history" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                <TextBlock x:Name="RecentHeading" Visibility="Collapsed" Text="Recent captures" FontSize="17" FontWeight="SemiBold"/>
                 <TextBlock x:Name="SummaryText" Foreground="{DynamicResource MutedBrush}" FontSize="12"/></StackPanel>
             <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                 <Button Content="Repeat last region" Click="Repeat_Click" Style="{StaticResource QuietButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="More" Click="OpenLibraryMenu_Click" Style="{StaticResource QuietButtonStyle}" AutomationProperties.Name="History options">
+                <Button x:Name="MultiHint" Content="Compare / join" ToolTip="Ctrl-click images to compare or join them" Style="{StaticResource QuietButtonStyle}" Click="MultiHint_Click" Margin="0,0,6,0"/>
+                <Button x:Name="ViewAllButton" Visibility="Collapsed" Content="View all" Click="ViewAll_Click" Style="{StaticResource QuietButtonStyle}" Foreground="{DynamicResource AccentBrush}"/>
+                <Button x:Name="LibraryOptions" Content="History options" Click="OpenLibraryMenu_Click" Style="{StaticResource QuietButtonStyle}" AutomationProperties.Name="History options">
                     <Button.ContextMenu><ContextMenu>
                         <MenuItem Header="Open folder" Click="OpenFolder_Click"/>
                         <MenuItem Header="Clear history" Click="Clear_Click"/>
@@ -21,13 +24,15 @@
         </Grid>
         <StackPanel x:Name="FilterPanel" Grid.Row="1" Margin="0,0,0,12">
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Grid Margin="0,0,12,0">
-                    <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" ToolTip="Search title, tags, OCR text, barcode, source, size, or date" AutomationProperties.Name="Search captures"/>
-                    <TextBlock x:Name="SearchHint" Text="Search captures" Foreground="{DynamicResource MutedBrush}" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                <Grid>
+                    <TextBox x:Name="SearchBox" Padding="36,6,36,6" TextChanged="SearchBox_TextChanged" ToolTip="Search title, tags, OCR text, barcode, source, size, or date" AutomationProperties.Name="Search captures"/>
+                    <Path Data="M10,3 A7,7 0 1 1 10,17 A7,7 0 1 1 10,3 M15,15 L21,21" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5" StrokeEndLineCap="Round" Stroke="{DynamicResource MutedBrush}" Margin="12,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <Button x:Name="ClearSearch" ToolTip="Clear search" HorizontalAlignment="Right" Width="30" Margin="3" Padding="7" MinHeight="0" Click="ClearSearch_Click" Style="{StaticResource QuietButtonStyle}" Visibility="Collapsed"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarCancelIcon}" Width="12" Height="12"/></Button>
+                    <TextBlock x:Name="SearchHint" Text="Search captures" Foreground="{DynamicResource MutedBrush}" Margin="37,0" VerticalAlignment="Center" IsHitTestVisible="False" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
                 </Grid>
-                <CheckBox x:Name="FavoriteOnlyBox" Grid.Column="1" Content="Favourites only" VerticalAlignment="Center" Margin="0,0,12,0" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                <CheckBox x:Name="FavoriteOnlyBox" Grid.Column="1" Content="Favourites only" VerticalAlignment="Center" Margin="12,0,12,0" Checked="Filter_Changed" Unchecked="Filter_Changed"/>
                 <ToggleButton x:Name="FilterToggle" Grid.Column="2" Content="Filters" Style="{StaticResource AppToggleButtonStyle}"/>
             </Grid>
             <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,10,0,0">
@@ -49,21 +54,52 @@
             </Border>
         </StackPanel>
         <Grid Grid.Row="2">
-            <ListBox x:Name="HistoryList" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource GalleryItemStyle}"
+            <ListBox x:Name="HistoryList" SelectionMode="Extended" PreviewMouseMove="Thumbnail_MouseMove" PreviewMouseLeftButtonUp="EndDrag" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource GalleryItemStyle}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" SelectionChanged="HistoryList_SelectionChanged" SizeChanged="HistoryList_SizeChanged">
                 <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.ItemTemplate><DataTemplate>
-                    <StackPanel Width="{Binding CardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                    <StackPanel Width="{Binding CardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" Background="Transparent" MouseLeftButtonDown="Thumbnail_MouseLeftButtonDown" Tag="{Binding Id}">
                         <Border Height="128" Background="{DynamicResource ThumbnailBrush}" CornerRadius="7,7,0,0" ClipToBounds="True" Margin="1,1,1,0">
-                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" MouseLeftButtonDown="Thumbnail_MouseLeftButtonDown" Tag="{Binding Id}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <Grid>
+                                <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="700">
+                                    <Image.ToolTip>
+                                        <ToolTip Placement="MousePoint" HasDropShadow="True" Padding="5" Background="{DynamicResource PanelBrush}">
+                                            <Image Source="{Binding Thumbnail}" Width="460" MaxHeight="320" Stretch="Uniform" Loaded="LoadHoverPreview" Unloaded="ClearHoverPreview"/>
+                                        </ToolTip>
+                                    </Image.ToolTip>
+                                </Image>
+                                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Padding="3" CornerRadius="6" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                                        <Condition Binding="{Binding ActiveVisibility}" Value="Visible"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource SnapAnchorToolbarButtonStyle}" ToolTip="Copy" Tag="{Binding Id}" Click="Copy_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarCopyIcon}"/></Button>
+                                        <Button Style="{StaticResource SnapAnchorToolbarButtonStyle}" ToolTip="Pin" Tag="{Binding Id}" Click="Pin_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarPinIcon}"/></Button>
+                                        <Button Style="{StaticResource SnapAnchorToolbarButtonStyle}" ToolTip="{Binding EditLabel}" Tag="{Binding Id}" Click="Edit_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarPencilIcon}"/></Button>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
                         </Border>
                         <StackPanel Margin="12,9,12,9">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
                                 <TextBlock Grid.Column="1" Text="{Binding FavoriteGlyph}" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
                             </Grid>
-                            <TextBlock Text="{Binding TimeLabel}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
-                            <TextBlock Text="{Binding SizeLabel}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                            <DockPanel Margin="0,4,0,0">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding SizeLabel}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0" TextWrapping="NoWrap"/>
+                                <TextBlock Text="{Binding TimeLabel}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
                         </StackPanel>
                     </StackPanel>
                 </DataTemplate></ListBox.ItemTemplate>
@@ -73,17 +109,19 @@
                 <TextBlock Text="Capture a region to get started, or adjust your search and filters." Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" Margin="0,8,0,0"/>
             </StackPanel>
         </Grid>
-        <Border Grid.Row="3" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,10,0,0">
+        <Border Grid.Row="3" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource NeutralBrush}" CornerRadius="9" BorderThickness="1" Padding="14,8,8,8" Margin="0,10,0,0">
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock x:Name="SelectionText" Text="Select a capture" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+                <Button Grid.Column="1" x:Name="CombineButton" Visibility="Collapsed" Content="Compare / join" Style="{StaticResource PrimaryButtonStyle}" Click="Combine_Click"/>
                 <StackPanel x:Name="SelectedActions" Grid.Column="1" Orientation="Horizontal" DataContext="{Binding SelectedItem, ElementName=HistoryList}" IsEnabled="False">
                     <StackPanel Orientation="Horizontal" Visibility="{Binding ActiveVisibility, FallbackValue=Visible}">
-                        <Button Click="Copy_Click" Tag="{Binding Id}" Style="{StaticResource QuietButtonStyle}" ToolTip="Copy"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarCopyIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,7,0"/><TextBlock Text="Copy"/></StackPanel></Button>
+                        <Button x:Name="CopySelected" Click="Copy_Click" Tag="{Binding Id}" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,4,0" ToolTip="Copy (Ctrl+C)"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarCopyIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,7,0"/><TextBlock Text="Copy"/></StackPanel></Button>
                         <Button Click="Pin_Click" Tag="{Binding Id}" Style="{StaticResource QuietButtonStyle}" ToolTip="Pin"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarPinIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,7,0"/><TextBlock Text="Pin"/></StackPanel></Button>
                         <Button Click="Edit_Click" Tag="{Binding Id}" AutomationProperties.Name="{Binding EditLabel}" Style="{StaticResource QuietButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource ToolbarPencilIcon}" Style="{StaticResource ToolbarIconPathStyle}" Margin="0,0,7,0"/><TextBlock Text="{Binding EditLabel, FallbackValue=Edit}"/></StackPanel></Button>
+                        <Button Tag="{Binding Id}" Click="Recognize_Click" IsEnabled="{Binding CanRecognize}" ToolTip="Recognize text and QR/barcodes" Style="{StaticResource QuietButtonStyle}"><Path Data="{StaticResource ToolbarOcrIcon}" Style="{StaticResource ToolbarIconPathStyle}"/></Button>
                         <Button Content="More" Click="OpenItemMenu_Click" Style="{StaticResource QuietButtonStyle}" AutomationProperties.Name="More capture actions">
                             <Button.ContextMenu><ContextMenu>
-                                <MenuItem Header="Recognize text and QR/barcodes" Click="Recognize_Click" Tag="{Binding Id}" IsEnabled="{Binding CanRecognize}"/>
+                                <MenuItem Header="Preview" InputGestureText="Space" Click="Preview_Click" Tag="{Binding Id}"/>
                                 <MenuItem Header="Add or remove favourite" Click="Favorite_Click" Tag="{Binding Id}"/>
                                 <MenuItem Header="Name / tags" Click="Rename_Click" Tag="{Binding Id}"/>
                                 <MenuItem Header="{Binding ContextLabel}" Click="ToggleContext_Click" Tag="{Binding Id}" Visibility="{Binding ContextVisibility}"/>

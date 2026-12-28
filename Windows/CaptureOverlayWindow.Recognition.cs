@@ -19,9 +19,9 @@ public partial class CaptureOverlayWindow
 {
     private async Task RunLongCaptureAsync()
     {
-        if (_longCaptureRunning || !EnsureSelection()) return;
+        if (IsPrivate || _longCaptureRunning || !EnsureSelection()) return;
         _longCaptureRunning = true;
-        _ocrCancellation?.Cancel();
+        CaptureRecognition.CancelCurrent();
         var pixelRegion = SelectedPixelRegion();
         var virtualBounds = DisplayTopologyService.VirtualBoundsPixels();
         var screenRegion = new Rect(
@@ -66,7 +66,7 @@ public partial class CaptureOverlayWindow
             if (result.FrameCount <= 1 && !result.Cancelled)
                 throw new InvalidOperationException(L("The selected content did not scroll. Place the pointer over a scrollable page and try again."));
             Close();
-            Clipboard.SetImage(result.Image);
+            ClipboardWriter.SetImage(result.Image);
             var record = await HistoryService.AddAsync(result.Image, sourceKind: "Scrolling");
             var pin = new PinnedImageWindow(result.Image, historyRecordId: record.Id);
             pin.Show();
@@ -90,68 +90,67 @@ public partial class CaptureOverlayWindow
         }
     }
 
+    private void ShowOcrPanel()
+    {
+        ActionBar.Visibility = SelectionHandles.Visibility = SizeBadge.Visibility = Visibility.Collapsed;
+        _colorMagnifier.Visibility = ShortcutHints.Visibility = CrossHorizontal.Visibility = CrossVertical.Visibility = Visibility.Collapsed;
+        if (_annotationMode)
+        {
+            CaptureInlineEditor.SetCapturePropertiesToolbarVisible(false);
+            CaptureInlineEditor.IsHitTestVisible = false;
+        }
+        OcrPanel.Visibility = Visibility.Visible;
+        Cursor = Cursors.Arrow;
+        PositionFloatingPanels();
+        CaptureRecognition.Focus();
+    }
+
+    private bool _copyNextResult;
+    private Int32Rect _recognizedRegion;
+    private readonly SemaphoreSlim _ocrStoreGate = new(1, 1);
+    private int _ocrSession;
+
     private async Task RunCaptureOcrAsync(bool copyWhenDone)
     {
         if (!EnsureSelection()) return;
-        _ocrCancellation?.Cancel();
-        var cancellation = _ocrCancellation = new CancellationTokenSource();
-        OcrPanel.Visibility = Visibility.Visible;
-        CaptureOcrResultBox.Text = L("Recognizing locally…");
-        CopyOcrButton.IsEnabled = false;
-        RetryOcrButton.IsEnabled = false;
-        ActionBar.Visibility = Visibility.Visible;
-        PositionFloatingPanels();
+        if (_editZoom > 1) SetEditZoom(1);
+        ShowOcrPanel();
+        _copyNextResult = copyWhenDone;
+        var area = _ocrAreaSelection.Width >= 3 && _ocrAreaSelection.Height >= 3 ? _ocrAreaSelection : _selection;
+        _recognizedRegion = PixelRegion(area);
+        await CaptureRecognition.LoadImageAsync(CaptureService.Crop(_screen, _recognizedRegion));
+    }
 
+    private async void CaptureRecognitionCompleted(object? sender, RecognitionCompletedEventArgs e)
+    {
+        var result = e.Result;
+        var copy = _copyNextResult || CaptureRecognition.AutoCopyEnabled;
+        _copyNextResult = false;
+        if (!result.HasContent) return;
+        if (copy) CaptureRecognition.CopyText(RecognitionControl.FormatResult(result));
+        if (IsPrivate) return;
+
+        var region = _recognizedRegion;
+        var session = _ocrSession;
+        await _ocrStoreGate.WaitAsync();
         try
         {
-            var ocrArea = _ocrAreaSelection.Width >= 3 && _ocrAreaSelection.Height >= 3
-                ? _ocrAreaSelection
-                : _selection;
-            var pixelRegion = PixelRegion(ocrArea);
-            var image = CaptureService.Crop(_screen, pixelRegion);
-            var language = CaptureOcrLanguageBox.SelectedValue as string ?? "eng";
-            var result = await RecognitionService.RecognizeAsync(image, language, cancellation.Token);
-            if (cancellation.IsCancellationRequested || !ReferenceEquals(_ocrCancellation, cancellation)) return;
-            var sections = new List<string>();
-            if (!string.IsNullOrWhiteSpace(result.Text)) sections.Add(result.Text.Trim());
-            if (!string.IsNullOrWhiteSpace(result.BarcodeText))
-                sections.Add($"[{(string.IsNullOrWhiteSpace(result.BarcodeFormat) ? "CODE" : result.BarcodeFormat)}]{Environment.NewLine}{result.BarcodeText.Trim()}");
-            CaptureOcrResultBox.Text = sections.Count > 0 ? string.Join($"{Environment.NewLine}{Environment.NewLine}", sections) : L("No text or code was found.");
-            CopyOcrButton.IsEnabled = sections.Count > 0;
-
-            if (sections.Count > 0)
-            {
-                var recordId = _ocrHistoryRecordId;
-                if (string.IsNullOrWhiteSpace(recordId))
-                    recordId = (await HistoryService.AddAsync(image, pixelRegion, _screen, "OCR")).Id;
-                if (cancellation.IsCancellationRequested || !ReferenceEquals(_ocrCancellation, cancellation)) return;
-                _ocrHistoryRecordId = recordId;
-                var id = recordId;
-                await PersistenceQueue.Run(() => HistoryService.UpdateRecognition(id, result.Text, result.BarcodeText, result.BarcodeFormat));
-                if (cancellation.IsCancellationRequested || !ReferenceEquals(_ocrCancellation, cancellation)) return;
-                if (copyWhenDone || OcrAutoCopyBox.IsChecked == true) Clipboard.SetText(CaptureOcrResultBox.Text);
-            }
+            if (session != _ocrSession) return;
+            var id = _ocrHistoryRecordId ?? (await HistoryService.AddAsync(CaptureService.Crop(_screen, region), region, _screen, "OCR")).Id;
+            if (session == _ocrSession) _ocrHistoryRecordId = id;
+            await PersistenceQueue.Run(() => HistoryService.UpdateRecognition(id, result.Text, result.BarcodeText, result.BarcodeFormat));
         }
-        catch (OperationCanceledException)
-        {
-            if (ReferenceEquals(_ocrCancellation, cancellation)) CaptureOcrResultBox.Text = L("Recognition cancelled.");
-        }
-        catch (Exception ex)
-        {
-            while (ex.InnerException is not null) ex = ex.InnerException;
-            if (ReferenceEquals(_ocrCancellation, cancellation)) CaptureOcrResultBox.Text = LocalizationService.Format("Recognition failed: {0}", ex.Message);
-        }
-        finally
-        {
-            if (ReferenceEquals(_ocrCancellation, cancellation)) { RetryOcrButton.IsEnabled = true; _ocrCancellation = null; }
-            cancellation.Dispose();
-        }
+        catch (Exception ex) { DiagnosticsService.Log("ocr-history", "Unable to store recognition.", ex); }
+        finally { _ocrStoreGate.Release(); }
     }
 
     private void SelectOcrArea_Click(object sender, RoutedEventArgs e)
     {
         if (!EnsureSelection()) return;
-        _ocrCancellation?.Cancel();
+        CaptureRecognition.CancelCurrent();
+        OcrPanel.Visibility = Visibility.Collapsed;
+        _ocrSession++;
+        _ocrHistoryRecordId = null;
         _ocrAreaSelectionMode = true;
         _ocrAreaDragging = false;
         _ocrAreaSelection = Rect.Empty;
@@ -166,6 +165,7 @@ public partial class CaptureOverlayWindow
     private void BeginOcrAreaDrag(Point point)
     {
         var clamped = ClampToSelection(point);
+        OcrAreaHint.Visibility = Visibility.Collapsed;
         _ocrAreaStart = clamped;
         _ocrAreaSelection = new Rect(clamped, clamped);
         _ocrAreaDragging = true;
@@ -193,7 +193,8 @@ public partial class CaptureOverlayWindow
         {
             _ocrAreaSelection = Rect.Empty;
             OcrAreaRect.Visibility = Visibility.Collapsed;
-            CaptureOcrResultBox.Text = L("The recognition area was too small. Select an area and try again.");
+            ShowOcrPanel();
+            CaptureRecognition.ShowMessage(L("The recognition area was too small. Select an area and try again."));
             return;
         }
         _ocrHistoryRecordId = null;
@@ -230,23 +231,16 @@ public partial class CaptureOverlayWindow
 
     private void CancelOcrAreaSelection()
     {
+        var wasSelecting = _ocrAreaSelectionMode;
         _ocrAreaSelectionMode = false;
         _ocrAreaDragging = false;
         ReleaseMouseCapture();
         Cursor = Cursors.Arrow;
         OcrAreaHint.Visibility = Visibility.Collapsed;
-        if (_ocrAreaSelection.Width < 3 || _ocrAreaSelection.Height < 3)
-        {
-            _ocrAreaSelection = Rect.Empty;
-            OcrAreaRect.Visibility = Visibility.Collapsed;
-        }
-        Focus();
-    }
-
-    private void RetryOcr_Click(object sender, RoutedEventArgs e)
-    {
-        _ocrHistoryRecordId = null;
-        _ = RunCaptureOcrAsync(false);
+        _ocrAreaSelection = Rect.Empty;
+        OcrAreaRect.Visibility = Visibility.Collapsed;
+        if (wasSelecting) ShowOcrPanel();
+        else Focus();
     }
 
     private bool EnsureSelection()
@@ -262,40 +256,24 @@ public partial class CaptureOverlayWindow
 
     private void CloseOcr_Click(object sender, RoutedEventArgs e)
     {
-        _ocrCancellation?.Cancel();
+        CaptureRecognition.CancelCurrent();
         CancelOcrAreaSelection();
         _ocrAreaSelection = Rect.Empty;
         OcrAreaRect.Visibility = Visibility.Collapsed;
         SelectionHandles.Visibility = _selection.Width >= 3 && _selection.Height >= 3 ? Visibility.Visible : Visibility.Collapsed;
         OcrPanel.Visibility = Visibility.Collapsed;
-        Focus();
-    }
-
-    private void CopyOcr_Click(object sender, RoutedEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(CaptureOcrResultBox.Text)) Clipboard.SetText(CaptureOcrResultBox.Text);
-    }
-
-    private void OcrLayout_Click(object sender, RoutedEventArgs e)
-    {
-        _ocrLayoutMode = !_ocrLayoutMode;
-        CaptureOcrResultBox.TextWrapping = _ocrLayoutMode ? TextWrapping.NoWrap : TextWrapping.Wrap;
-        CaptureOcrResultBox.FontFamily = new FontFamily(_ocrLayoutMode ? "Consolas" : "Segoe UI");
-        OcrLayoutButton.FontWeight = _ocrLayoutMode ? FontWeights.Bold : FontWeights.Normal;
-    }
-
-    private void CaptureOcrLanguage_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_initialized) return;
-        _settings.OcrLanguage = CaptureOcrLanguageBox.SelectedValue as string ?? "eng";
-        SettingsService.Save(_settings);
-    }
-
-    private void OcrAutoCopy_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!_initialized) return;
-        _settings.OcrAutoCopy = OcrAutoCopyBox.IsChecked == true;
-        SettingsService.Save(_settings);
+        _ocrSession++;
+        _ocrHistoryRecordId = null;
+        Cursor = Cursors.Cross;
+        ActionBar.Visibility = Visibility.Visible;
+        if (_annotationMode)
+        {
+            CaptureInlineEditor.IsHitTestVisible = true;
+            CaptureInlineEditor.SetCapturePropertiesToolbarVisible(true);
+            CaptureInlineEditor.Focus();
+        }
+        else Focus();
+        PositionActionBar();
     }
 
 }

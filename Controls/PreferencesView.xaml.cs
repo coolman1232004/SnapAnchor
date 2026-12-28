@@ -37,10 +37,12 @@ public partial class PreferencesView : UserControl
         HotkeyRunningAppsBox.ItemsSource = runningApps;
         if (RunningAppsBox.Items.Count > 0) RunningAppsBox.SelectedIndex = 0;
         if (HotkeyRunningAppsBox.Items.Count > 0) HotkeyRunningAppsBox.SelectedIndex = 0;
-        LoadValues();
+        foreach (var box in Hotkeys) box.SelectionChanged += (_, _) => ValidateHotkeys();
+        LoadValues(_settings);
         LocalizationService.Apply(this, _settings.UiLanguage);
         AccessibilityService.Apply(this);
         SizeChanged += (_, _) => UpdateToolbarLayout();
+        Tabs.SelectionChanged += (_, e) => { if (e.OriginalSource == Tabs) RevealMatch(); };
         ToolbarSettingsGrid.SizeChanged += (_, _) => UpdateToolbarLayout();
         SizeChanged += (_, _) => UpdateFormLayout();
         foreach (var field in new[] { BorderColorBox, MaskColorBox, OutputBorderColorBox, OutputShadowColorBox })
@@ -49,7 +51,7 @@ public partial class PreferencesView : UserControl
         {
             // Color fields raise ValueChanged for the saved value. Their inner text
             // bindings also initialize when an unvisited settings tab is measured.
-            if (args.OriginalSource is TextBox box && box.Name != "ValueBox") HasUnsavedChanges = true;
+            if (args.OriginalSource is TextBox box && box != FindSetting && box.Name != "ValueBox") HasUnsavedChanges = true;
         }));
         AddHandler(ComboBox.SelectionChangedEvent, new SelectionChangedEventHandler((_, args) => { if (args.OriginalSource is ComboBox) HasUnsavedChanges = true; }));
         AddHandler(CheckBox.CheckedEvent, new RoutedEventHandler((_, args) => { if (args.OriginalSource is CheckBox) HasUnsavedChanges = true; }));
@@ -57,88 +59,90 @@ public partial class PreferencesView : UserControl
         AddHandler(Slider.ValueChangedEvent, new RoutedPropertyChangedEventHandler<double>((_, _) => HasUnsavedChanges = true));
     }
 
-    private void LoadValues()
+    private void LoadValues(AppSettings values)
     {
-        AppearanceBox.SelectedValue = ApplicationThemeService.Normalize(_settings.AppearanceMode);
-        RunOnStartupBox.IsChecked = _settings.RunOnStartup;
-        UiLanguageBox.SelectedValue = LocalizationService.Normalize(_settings.UiLanguage);
-        CheckUpdatesOnStartupBox.IsChecked = _settings.CheckUpdatesOnStartup;
-        CheckUpdatesDailyBox.IsChecked = _settings.CheckUpdatesDaily;
-        RunAsAdministratorBox.IsChecked = _settings.RunAsAdministrator;
-        AutoBackupBox.IsChecked = _settings.AutoBackup;
-        KeepResponsiveBox.IsChecked = _settings.KeepResponsive;
-        BorderWidthBox.Text = _settings.CaptureBorderWidth.ToString();
-        BorderColorBox.Text = _settings.CaptureBorderColor;
-        MaskColorBox.Text = _settings.CaptureMaskColor;
-        CrossLinesBox.IsChecked = _settings.ShowCrossLines;
-        ShowSizeBox.IsChecked = _settings.ShowCaptureSize;
-        ShowElementDetectionBox.IsChecked = _settings.ShowElementDetection != false;
-        DetectUiElementsBox.IsChecked = _settings.DetectUiElements;
-        ShowCaptureHintsBox.IsChecked = _settings.ShowCaptureHints;
-        EnableColorMagnifierBox.IsChecked = _settings.EnableColorMagnifier;
-        HdrColorCorrectionBox.IsChecked = _settings.CorrectHdrColors;
-        PreferDxgiCaptureBox.IsChecked = _settings.PreferDxgiCapture;
-        ExcludeSnapAnchorBox.IsChecked = _settings.ExcludeSnapAnchorFromCapture;
-        ExcludedAppsList.ItemsSource = _settings.CaptureExcludedProcesses.ToList();
-        HotkeyExcludedAppsList.ItemsSource = _settings.HotkeyExcludedProcesses.ToList();
-        ScrollFramesBox.Text = _settings.ScrollCaptureMaxFrames.ToString();
-        ScrollDelayBox.Text = _settings.ScrollCaptureDelayMs.ToString();
-        ScrollClicksBox.Text = _settings.ScrollCaptureWheelClicks.ToString();
-        RecordingFormatBox.SelectedValue = _settings.RecordingFormat;
-        RecordingModeBox.SelectedValue = _settings.RecordingCaptureMode;
-        RecordingQualityBox.SelectedValue = _settings.RecordingQuality;
-        RecordingFpsBox.Text = _settings.RecordingFrameRate.ToString();
-        RecordingCountdownBox.Text = _settings.RecordingCountdownSeconds.ToString();
-        RecordingDurationBox.Text = _settings.RecordingMaxDurationSeconds.ToString();
-        RecordingWidthBox.Text = _settings.RecordingMaxWidth.ToString();
-        RecordingCursorBox.IsChecked = _settings.RecordingIncludeCursor;
-        RecordingClickBox.IsChecked = _settings.RecordingHighlightClicks;
-        RecordingSystemAudioBox.IsChecked = _settings.RecordingSystemAudio;
-        RecordingMicrophoneBox.IsChecked = _settings.RecordingMicrophone;
-        RecordingInputDeviceBox.SelectedValue = _settings.RecordingInputDevice;
-        RecordingOutputDeviceBox.SelectedValue = _settings.RecordingOutputDevice;
-        RecordingFolderBox.Text = _settings.RecordingFolder;
-        PinShadowBox.IsChecked = _settings.PinWindowShadow;
-        PinTextSelectableDefaultBox.IsChecked = _settings.PinTextSelectableByDefault;
-        PinOpacityBox.Text = _settings.PinDefaultOpacity.ToString();
-        PinMaxSizeBox.Text = _settings.PinMaxWindowSize.ToString();
-        ThumbnailSizeBox.Text = _settings.FastThumbnailSize.ToString();
-        PinGroupsBox.Text = string.Join(", ", _settings.PinGroups);
-        PinBackgroundBox.SelectedValue = _settings.DefaultPinBackground;
-        DesktopGroupsBox.IsChecked = _settings.PinGroupsFollowVirtualDesktops;
-        HistoryLimitBox.Text = _settings.HistoryLimit.ToString();
-        FileNameBox.Text = _settings.OutputFileName;
-        OutputFormatBox.SelectedValue = _settings.OutputFormat;
+        AppearanceBox.SelectedValue = ApplicationThemeService.Normalize(values.AppearanceMode);
+        RunOnStartupBox.IsChecked = values.RunOnStartup;
+        UiLanguageBox.SelectedValue = LocalizationService.Normalize(values.UiLanguage);
+        CheckUpdatesOnStartupBox.IsChecked = values.CheckUpdatesOnStartup;
+        CheckUpdatesDailyBox.IsChecked = values.CheckUpdatesDaily;
+        RunAsAdministratorBox.IsChecked = values.RunAsAdministrator;
+        AutoBackupBox.IsChecked = values.AutoBackup;
+        KeepResponsiveBox.IsChecked = values.KeepResponsive;
+        BorderWidthBox.Text = values.CaptureBorderWidth.ToString();
+        BorderColorBox.Text = values.CaptureBorderColor;
+        MaskColorBox.Text = values.CaptureMaskColor;
+        CrossLinesBox.IsChecked = values.ShowCrossLines;
+        ShowSizeBox.IsChecked = values.ShowCaptureSize;
+        ShowElementDetectionBox.IsChecked = values.ShowElementDetection != false;
+        DetectUiElementsBox.IsChecked = values.DetectUiElements;
+        ShowCaptureHintsBox.IsChecked = values.ShowCaptureHints;
+        EnableColorMagnifierBox.IsChecked = values.EnableColorMagnifier;
+        HdrColorCorrectionBox.IsChecked = values.CorrectHdrColors;
+        PreferDxgiCaptureBox.IsChecked = values.PreferDxgiCapture;
+        ExcludeSnapAnchorBox.IsChecked = values.ExcludeSnapAnchorFromCapture;
+        ExcludedAppsList.ItemsSource = values.CaptureExcludedProcesses.ToList();
+        HotkeyExcludedAppsList.ItemsSource = values.HotkeyExcludedProcesses.ToList();
+        ScrollFramesBox.Text = values.ScrollCaptureMaxFrames.ToString();
+        ScrollDelayBox.Text = values.ScrollCaptureDelayMs.ToString();
+        ScrollClicksBox.Text = values.ScrollCaptureWheelClicks.ToString();
+        RecordingFormatBox.SelectedValue = values.RecordingFormat;
+        RecordingModeBox.SelectedValue = values.RecordingCaptureMode;
+        RecordingQualityBox.SelectedValue = values.RecordingQuality;
+        RecordingFpsBox.Text = values.RecordingFrameRate.ToString();
+        RecordingCountdownBox.Text = values.RecordingCountdownSeconds.ToString();
+        RecordingDurationBox.Text = values.RecordingMaxDurationSeconds.ToString();
+        RecordingWidthBox.Text = values.RecordingMaxWidth.ToString();
+        RecordingCursorBox.IsChecked = values.RecordingIncludeCursor;
+        RecordingClickBox.IsChecked = values.RecordingHighlightClicks;
+        RecordingSystemAudioBox.IsChecked = values.RecordingSystemAudio;
+        RecordingMicrophoneBox.IsChecked = values.RecordingMicrophone;
+        RecordingInputDeviceBox.SelectedValue = values.RecordingInputDevice;
+        RecordingOutputDeviceBox.SelectedValue = values.RecordingOutputDevice;
+        RecordingFolderBox.Text = values.RecordingFolder;
+        PinShadowBox.IsChecked = values.PinWindowShadow;
+        PinTextSelectableDefaultBox.IsChecked = values.PinTextSelectableByDefault;
+        PinOpacityBox.Text = values.PinDefaultOpacity.ToString();
+        PinMaxSizeBox.Text = values.PinMaxWindowSize.ToString();
+        ThumbnailSizeBox.Text = values.FastThumbnailSize.ToString();
+        PinGroupsBox.Text = string.Join(", ", values.PinGroups);
+        PinBackgroundBox.SelectedValue = values.DefaultPinBackground;
+        DesktopGroupsBox.IsChecked = values.PinGroupsFollowVirtualDesktops;
+        SaveContextBox.IsChecked = values.SaveCaptureContext;
+        HistoryLimitBox.Text = values.HistoryLimit.ToString();
+        FileNameBox.Text = values.OutputFileName;
+        OutputFormatBox.SelectedValue = values.OutputFormat;
         if (OutputFormatBox.SelectedIndex < 0) OutputFormatBox.SelectedIndex = 0;
-        ImageQualitySlider.Value = _settings.ImageQuality;
-        ImageQualityText.Text = _settings.ImageQuality.ToString();
-        OutputBorderWidthBox.Text = _settings.OutputBorderWidth.ToString();
-        OutputBorderColorBox.Text = _settings.OutputBorderColor;
-        OutputShadowBox.IsChecked = _settings.OutputIncludeShadow;
-        OutputShadowSizeBox.Text = _settings.OutputShadowSize.ToString();
-        OutputShadowColorBox.Text = _settings.OutputShadowColor;
-        QuickFolderBox.Text = _settings.QuickSaveFolder;
-        SaveNotificationBox.IsChecked = _settings.ShowSaveNotification;
-        AutoSaveBox.IsChecked = _settings.AutoSave;
-        AutoFolderBox.Text = _settings.AutoSaveFolder;
-        CaptureHotkeyBox.SelectedValue = _settings.CaptureHotkey;
-        CopyHotkeyBox.SelectedValue = _settings.CaptureAndCopyHotkey;
-        CustomHotkeyBox.SelectedValue = _settings.CustomCaptureHotkey;
-        DrawingHotkeyBox.SelectedValue = _settings.DrawingHotkey;
-        PasteHotkeyBox.SelectedValue = _settings.PasteHotkey;
-        TogglePinsHotkeyBox.SelectedValue = _settings.TogglePinsHotkey;
-        RecordingHotkeyBox.SelectedValue = _settings.RecordingHotkey;
-        ColorMagnifierHotkeyBox.SelectedValue = _settings.ColorMagnifierHotkey;
+        ImageQualitySlider.Value = values.ImageQuality;
+        ImageQualityText.Text = values.ImageQuality.ToString();
+        OutputBorderWidthBox.Text = values.OutputBorderWidth.ToString();
+        OutputBorderColorBox.Text = values.OutputBorderColor;
+        OutputShadowBox.IsChecked = values.OutputIncludeShadow;
+        OutputShadowSizeBox.Text = values.OutputShadowSize.ToString();
+        OutputShadowColorBox.Text = values.OutputShadowColor;
+        QuickFolderBox.Text = values.QuickSaveFolder;
+        SaveNotificationBox.IsChecked = values.ShowSaveNotification;
+        AutoSaveBox.IsChecked = values.AutoSave;
+        AutoFolderBox.Text = values.AutoSaveFolder;
+        CaptureHotkeyBox.SelectedValue = values.CaptureHotkey;
+        CopyHotkeyBox.SelectedValue = values.CaptureAndCopyHotkey;
+        CustomHotkeyBox.SelectedValue = values.CustomCaptureHotkey;
+        DrawingHotkeyBox.SelectedValue = values.DrawingHotkey;
+        PasteHotkeyBox.SelectedValue = values.PasteHotkey;
+        TogglePinsHotkeyBox.SelectedValue = values.TogglePinsHotkey;
+        RecordingHotkeyBox.SelectedValue = values.RecordingHotkey;
+        ColorMagnifierHotkeyBox.SelectedValue = values.ColorMagnifierHotkey;
         if (ColorMagnifierHotkeyBox.SelectedIndex < 0) ColorMagnifierHotkeyBox.SelectedValue = "CtrlShiftC";
-        OcrLanguageBox.SelectedValue = _settings.OcrLanguage;
-        OcrOrientationBox.IsChecked = _settings.OcrDetectOrientation;
+        OcrLanguageBox.SelectedValue = values.OcrLanguage;
+        OcrOrientationBox.IsChecked = values.OcrDetectOrientation;
         if (OcrLanguageBox.SelectedIndex < 0) OcrLanguageBox.SelectedIndex = 3;
-        ToolbarSizeBox.SelectedValue = ToolbarThemeService.Normalize(_settings.ToolbarSizeMode);
+        ShowAllCaptureToolsBox.IsChecked = values.ShowAllCaptureTools;
+        ToolbarSizeBox.SelectedValue = ToolbarThemeService.Normalize(values.ToolbarSizeMode);
         VersionText.Text = LocalizationService.Format("Version {0}", DiagnosticsService.Version);
         EditionText.Text = LocalizationService.Format("Edition: {0}",
             LocalizationService.Current(UpdateService.IsPortableInstallation() ? "portable copy" : "installed copy"));
-        PopulateCaptureToolbar(_settings.CaptureToolbarOrder, _settings.CaptureToolbarEnabled);
-        PopulateToolbar(_settings.AnnotationToolbarOrder, _settings.AnnotationToolbarEnabled);
+        PopulateCaptureToolbar(values.CaptureToolbarOrder, values.CaptureToolbarEnabled);
+        PopulateToolbar(values.AnnotationToolbarOrder, values.AnnotationToolbarEnabled);
     }
 
     private void PopulateCaptureToolbar(IEnumerable<string>? order, IEnumerable<string>? enabled) =>
@@ -170,7 +174,7 @@ public partial class PreferencesView : UserControl
             {
                 Content = checkBox,
                 Tag = key,
-                Height = 30,
+                MinHeight = 30,
                 Padding = new Thickness(7, 3, 7, 3),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
@@ -196,6 +200,7 @@ public partial class PreferencesView : UserControl
         list.Items.RemoveAt(index);
         list.Items.Insert(target, item);
         list.SelectedIndex = target;
+        list.ScrollIntoView(item);
         if (item is ListBoxItem row) row.Focus();
         return true;
     }
@@ -226,8 +231,28 @@ public partial class PreferencesView : UserControl
         PopulateCaptureToolbar(defaults.CaptureToolbarOrder, defaults.CaptureToolbarEnabled);
     }
 
+    private ComboBox[] Hotkeys => [CaptureHotkeyBox, CopyHotkeyBox, CustomHotkeyBox, DrawingHotkeyBox,
+        PasteHotkeyBox, TogglePinsHotkeyBox, RecordingHotkeyBox, ColorMagnifierHotkeyBox];
+
+    private bool ValidateHotkeys()
+    {
+        var conflict = Hotkeys.Select(box => box.SelectedItem).OfType<HotkeyDefinition>()
+            .Where(k => k.VirtualKey != 0).GroupBy(k => (k.Modifiers, k.VirtualKey)).FirstOrDefault(g => g.Count() > 1);
+        HotkeyWarning.Visibility = conflict is null ? Visibility.Collapsed : Visibility.Visible;
+        HotkeyWarning.Text = conflict is null ? "" : LocalizationService.Format("Choose a different shortcut. {0} is assigned twice.", conflict.First().DisplayName);
+        return conflict is null;
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (!ValidateHotkeys())
+        {
+            FindSetting.Clear();
+            Tabs.SelectedIndex = 7;
+            HotkeyWarning.BringIntoView();
+            MessageBox.Show(HostWindow, HotkeyWarning.Text, LocalizationService.Current("Shortcut conflict"));
+            return;
+        }
         foreach (var field in new[] { BorderColorBox, MaskColorBox, OutputBorderColorBox, OutputShadowColorBox })
             if (!ColorField.TryParse(field.Text, out _))
             {
@@ -317,6 +342,8 @@ public partial class PreferencesView : UserControl
         _settings.ColorMagnifierHotkey = Selected(ColorMagnifierHotkeyBox, "CtrlShiftC");
         _settings.OcrLanguage = OcrLanguageBox.SelectedValue as string ?? "eng+chi_sim+chi_tra";
         _settings.OcrDetectOrientation = OcrOrientationBox.IsChecked == true;
+        _settings.SaveCaptureContext = SaveContextBox.IsChecked == true;
+        _settings.ShowAllCaptureTools = ShowAllCaptureToolsBox.IsChecked == true;
         _settings.ToolbarSizeMode = ToolbarThemeService.Normalize(ToolbarSizeBox.SelectedValue as string);
         _settings.UpdateFeedUrl = AppSettings.DefaultUpdateFeedUrl;
         _settings.AnnotationToolbarOrder = AnnotationToolbarCatalog.NormalizeOrder(
@@ -358,13 +385,15 @@ public partial class PreferencesView : UserControl
 
     private void CopyDiagnostics_Click(object sender, RoutedEventArgs e)
     {
-        Clipboard.SetText(DiagnosticsService.Summary());
+        try { ClipboardWriter.SetText(DiagnosticsService.Summary()); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "SnapAnchor"); return; }
         MessageBox.Show(HostWindow, LocalizationService.Current("The diagnostic summary was copied."), LocalizationService.Current("SnapAnchor diagnostics"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void CopyVersion_Click(object sender, RoutedEventArgs e)
     {
-        Clipboard.SetText(DiagnosticsService.ProductSummary(UpdateService.IsPortableInstallation()));
+        try { ClipboardWriter.SetText(DiagnosticsService.ProductSummary(UpdateService.IsPortableInstallation())); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "SnapAnchor"); return; }
         MessageBox.Show(HostWindow, LocalizationService.Current("Version information copied."), "SnapAnchor",
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -447,7 +476,7 @@ public partial class PreferencesView : UserControl
 
     private void UpdateToolbarLayout()
     {
-        var stacked = ToolbarSettingsGrid.ActualWidth < 530;
+        var stacked = ToolbarSettingsGrid.ActualWidth < 452;
         Grid.SetRow(CaptureToolbarSettingsPanel, stacked ? 2 : 1);
         Grid.SetColumn(CaptureToolbarSettingsPanel, stacked ? 0 : 2);
         Grid.SetColumnSpan(AnnotationToolbarSettingsPanel, stacked ? 3 : 1);
@@ -455,9 +484,78 @@ public partial class PreferencesView : UserControl
         CaptureToolbarSettingsPanel.Margin = stacked ? new Thickness(0, 24, 0, 0) : new Thickness(0);
     }
 
-    private void UpdateFormLayout()
+    private void Defaults_Click(object sender, RoutedEventArgs e)
     {
-        static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        if (MessageBox.Show(HostWindow, LocalizationService.Current("Reset preferences? Save changes to apply. History limits, groups and exclusions are preserved."),
+            "SnapAnchor", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        var defaults = new AppSettings
+        {
+            HistoryLimit = _settings.HistoryLimit,
+            PinGroups = _settings.PinGroups,
+            CaptureExcludedProcesses = _settings.CaptureExcludedProcesses,
+            HotkeyExcludedProcesses = _settings.HotkeyExcludedProcesses,
+            UiLanguage = _settings.UiLanguage
+        };
+        FindSetting.Clear();
+        LoadValues(defaults);
+        LocalizationService.Apply(this, _settings.UiLanguage);
+        HasUnsavedChanges = true;
+    }
+
+    private void ClearFind_Click(object sender, RoutedEventArgs e) { FindSetting.Clear(); FindSetting.Focus(); }
+    private void FindSetting_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape) { FindSetting.Clear(); e.Handled = true; }
+    }
+
+    private readonly Dictionary<TabItem, FrameworkElement> _matches = new();
+
+    private void FindSetting_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (Tabs is null) return;
+        var query = FindSetting.Text.Trim();
+        FindHint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearFind.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _matches.Clear();
+        bool Matches(string? label) => label?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true;
+        foreach (TabItem tab in Tabs.Items)
+        {
+            var scroll = (ScrollViewer)tab.Content;
+            if (query.Length == 0 || Matches(tab.Header as string)) _matches[tab] = (FrameworkElement)scroll.Content;
+            else
+            {
+                var match = Descendants(scroll).OfType<FrameworkElement>().FirstOrDefault(control => control switch
+                {
+                    TextBlock label => Matches(label.Text),
+                    CheckBox box => Matches(box.Content as string),
+                    Button button => Matches(button.Content as string),
+                    _ => false
+                });
+                if (match != null) _matches[tab] = match;
+            }
+        }
+        FindStatus.Visibility = _matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (TabItem tab in Tabs.Items)
+            tab.Visibility = _matches.Count == 0 || _matches.ContainsKey(tab) ? Visibility.Visible : Visibility.Collapsed;
+        if (query.Length > 0 && _matches.Count != 0)
+        {
+            Tabs.SelectedItem = _matches.Keys.First();
+            RevealMatch();
+        }
+    }
+
+    private void RevealMatch()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (FindSetting.Text.Trim().Length == 0 || Tabs.SelectedItem is not TabItem tab || !_matches.TryGetValue(tab, out var match)) return;
+            var scroll = (ScrollViewer)tab.Content;
+            if (ReferenceEquals(match, scroll.Content)) scroll.ScrollToTop();
+            else match.BringIntoView();
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
         {
             foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
             {
@@ -465,6 +563,8 @@ public partial class PreferencesView : UserControl
                 foreach (var descendant in Descendants(child)) yield return descendant;
             }
         }
+    private void UpdateFormLayout()
+    {
         foreach (var grid in Descendants(Tabs).OfType<Grid>())
         {
             if (grid.ColumnDefinitions.Count != 2 || !grid.ColumnDefinitions[1].Width.IsStar) continue;
@@ -473,9 +573,12 @@ public partial class PreferencesView : UserControl
             {
                 if (!column.Width.IsAbsolute || column.Width.Value < 150) continue;
                 _labelWidths[grid] = original = column.Width;
+                grid.SizeChanged += (_, _) => UpdateFormLayout();
             }
             column.Width = ActualWidth < 620 ? new GridLength(110) : original;
-            var available = Math.Max(100, (grid.ActualWidth > 0 ? grid.ActualWidth : ActualWidth - 188) - column.Width.Value - 12);
+            // Unvisited tabs have no arranged width yet. Do not retain a narrow
+            // cap from an old layout when switching tabs or resizing the window.
+            var available = grid.ActualWidth > 0 ? Math.Max(100, grid.ActualWidth - column.Width.Value - 12) : double.PositiveInfinity;
             foreach (var field in grid.Children.OfType<FrameworkElement>().Where(field => Grid.GetColumn(field) == 1 && Grid.GetColumnSpan(field) == 1))
                 field.MaxWidth = available;
         }

@@ -39,10 +39,10 @@ internal sealed class ColorMagnifierControl : Border
         // otherwise WPF can paint one frame at Canvas (0, 0) on another monitor.
         Visibility = System.Windows.Visibility.Collapsed;
         Width = LensSize + 20;
-        Background = new SolidColorBrush(Color.FromRgb(0x29, 0x25, 0x24));
-        BorderBrush = new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44));
-        BorderThickness = new Thickness(2);
-        CornerRadius = new CornerRadius(6);
+        Background = new SolidColorBrush(Color.FromRgb(0x20, 0x23, 0x29));
+        BorderBrush = new SolidColorBrush(Color.FromRgb(0x52, 0x5C, 0x6B));
+        BorderThickness = new Thickness(1);
+        CornerRadius = new CornerRadius(10);
         Padding = new Thickness(8, 8, 8, 8);
         IsHitTestVisible = false;
         SnapsToDevicePixels = true;
@@ -164,7 +164,7 @@ internal sealed class ColorMagnifierControl : Border
         var text = CurrentColorText;
         try
         {
-            Clipboard.SetText(text);
+            ClipboardWriter.SetText(text);
             _lastCopied = text;
             FlashStatus(LocalizationService.Format("Copied {0}", text));
             return true;
@@ -211,22 +211,11 @@ internal sealed class ColorMagnifierControl : Border
             {
                 for (var x = 0; x < SourceGrid; x++)
                 {
-                    var sx = Math.Clamp(x, 0, width - 1);
-                    var sy = Math.Clamp(y, 0, height - 1);
+                    var sx = Math.Clamp(pixelX - srcX + x - half, 0, width - 1);
+                    var sy = Math.Clamp(pixelY - srcY + y - half, 0, height - 1);
                     var src = (sy * stride) + sx * 4;
                     var dst = (y * SourceGrid + x) * 4;
-                    if (x < width && y < height)
-                    {
-                        full[dst] = pixels[src];
-                        full[dst + 1] = pixels[src + 1];
-                        full[dst + 2] = pixels[src + 2];
-                        full[dst + 3] = pixels[src + 3];
-                    }
-                    else
-                    {
-                        full[dst] = full[dst + 1] = full[dst + 2] = 0;
-                        full[dst + 3] = 255;
-                    }
+                    Buffer.BlockCopy(pixels, src, full, dst, 4);
                 }
             }
 

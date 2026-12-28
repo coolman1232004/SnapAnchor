@@ -8,6 +8,20 @@ namespace SnapAnchor.Controls;
 
 public partial class AnnotationEditorControl
 {
+    internal event EventHandler? CaptureToolbarLayoutChanged;
+    private double? _captureToolbarMaximumWidth;
+
+    internal Size MeasureCaptureToolbar(double availableWidth)
+    {
+        _captureToolbarMaximumWidth = availableWidth;
+        if (PropertiesToolbarFrame.Visibility != Visibility.Visible && PrimaryToolbarFrame.Visibility != Visibility.Visible)
+            return new Size();
+        ToolbarHost.Width = double.NaN;
+        ToolbarHost.Measure(new Size(availableWidth, double.PositiveInfinity));
+        ToolbarHost.Width = Math.Min(availableWidth, Math.Ceiling(ToolbarHost.DesiredSize.Width));
+        ToolbarHost.Measure(new Size(ToolbarHost.Width, double.PositiveInfinity));
+        return ToolbarHost.DesiredSize;
+    }
     internal void ConfigureCaptureOverlay(Rect surfaceBounds, Size viewport, Rect? toolbarAnchor = null, bool showActions = false,
         double? toolbarLeft = null, double? toolbarTop = null, bool showPrimaryToolbar = true, bool showCancelAction = false,
         bool startWithNoTool = false, bool allowToolToggleOff = false)
@@ -38,11 +52,12 @@ public partial class AnnotationEditorControl
         Dispatcher.BeginInvoke(LayoutCaptureOverlay);
     }
 
-    internal void UpdateCaptureToolbarPosition(double left, double top)
+    internal void UpdateCaptureToolbarPosition(double left, double top, double? maximumWidth = null)
     {
         if (!_captureOverlayMode) return;
         _captureToolbarLeft = left;
         _captureToolbarTop = top;
+        _captureToolbarMaximumWidth = maximumWidth;
         Dispatcher.BeginInvoke(LayoutCaptureOverlay);
     }
 
@@ -94,7 +109,7 @@ public partial class AnnotationEditorControl
         SurfaceHost.Height = Math.Max(1, bounds.Height);
         SurfaceHost.Margin = new Thickness(bounds.X, bounds.Y, 0, 0);
 
-        var availableWidth = Math.Max(240, _captureViewport.Width - 16);
+        var availableWidth = Math.Max(1, Math.Min(_captureViewport.Width - 16, _captureToolbarMaximumWidth ?? double.PositiveInfinity));
         ToolbarHost.Width = double.NaN;
         ToolbarHost.Measure(new Size(availableWidth, double.PositiveInfinity));
         var toolbarWidth = Math.Min(availableWidth, Math.Ceiling(ToolbarHost.DesiredSize.Width));

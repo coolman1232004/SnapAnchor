@@ -21,12 +21,24 @@ public enum CaptureCompletionMode
     CopyOnSelection,
     RecordOnSelection,
     FullScreenDraw,
-    ColorPicker
+    ColorPicker,
+    Private,
+    Continuous
 }
 
 public partial class CaptureOverlayWindow : Window
 {
     private enum RecordingReviewChoice { KeepFull, SaveTrimmed, Discard }
+
+    internal bool ContinueRequested { get; private set; }
+    private bool IsPrivate => _completionMode == CaptureCompletionMode.Private;
+    private void FinishOutput(string? feedback = null)
+    {
+        ContinueRequested = _completionMode == CaptureCompletionMode.Continuous;
+        Close();
+        if (!ContinueRequested && feedback != null && _settings.ShowSaveNotification)
+            CaptureFeedback.ShowStatus(feedback);
+    }
 
     internal bool IsDrawingInline => _completionMode == CaptureCompletionMode.FullScreenDraw && _annotationMode;
     internal Rect CurrentSelection => _selection;
@@ -38,6 +50,8 @@ public partial class CaptureOverlayWindow : Window
     private System.Windows.Point _start;
     private Rect _selection;
     private Rect _detectedSelection;
+    private Rect _pressTarget;
+    private bool _movingSelection;
     private bool _dragging;
     private bool _resizing;
     private string _resizeHandle = string.Empty;
@@ -46,9 +60,7 @@ public partial class CaptureOverlayWindow : Window
     private IReadOnlyList<DetectedScreenRegion> _detectionCandidates = [];
     private int _detectionIndex;
     private bool _detectElements;
-    private CancellationTokenSource? _ocrCancellation;
     private string? _ocrHistoryRecordId;
-    private bool _ocrLayoutMode;
     private bool _ocrAreaSelectionMode;
     private bool _ocrAreaDragging;
     private Point _ocrAreaStart;
@@ -87,12 +99,19 @@ public partial class CaptureOverlayWindow : Window
         ApplicationThemeService.EnsureResources(this);
         InitializeComponent();
         _screen = screen;
-        _regionHistory = HistoryService.RecentRegions();
+        var layout = HistoryService.DisplayLayout();
+        _regionHistory = HistoryService.RecentRegions().Where(r => HistoryService.CanRepeat(r, layout, screen.PixelWidth, screen.PixelHeight)).ToList();
         _settings = SettingsService.Load();
         ToolbarThemeService.ApplyTo(Resources, _settings.ToolbarSizeMode);
+        _completionMode = completionMode;
+        if (IsPrivate || completionMode == CaptureCompletionMode.Continuous)
+        {
+            ModeBadge.Visibility = Visibility.Visible;
+            ModeBadge.Text = IsPrivate ? L("Private") : L("Continuous");
+            ModeBadge.ToolTip = IsPrivate ? L("No capture history or auto-save") : L("Copy, save or pin to continue. Esc stops.");
+        }
         ApplyCaptureAnnotationToolbarConfiguration(_settings.AnnotationToolbarOrder, _settings.AnnotationToolbarEnabled);
         ApplyCaptureToolbarConfiguration(_settings.CaptureToolbarOrder, _settings.CaptureToolbarEnabled);
-        _completionMode = completionMode;
         _options = options ?? new CaptureOptions();
         _colorPickerMode = completionMode == CaptureCompletionMode.ColorPicker;
         // Window-first by default for smooth multi-monitor hover; optional UI refine.
@@ -105,6 +124,13 @@ public partial class CaptureOverlayWindow : Window
         CaptureInlineEditor.Applied += ApplyCaptureAnnotation;
         CaptureInlineEditor.DocumentStored += StoreCaptureAnnotation;
         CaptureInlineEditor.Cancelled += (_, _) => Close();
+        CaptureInlineEditor.HistoryChanged += (_, _) => UpdateCaptureAnnotationHistoryButtons();
+        CaptureInlineEditor.CaptureToolbarLayoutChanged += (_, _) =>
+        {
+            if (!_annotationMode) return;
+            SetCaptureAnnotationActiveTool(CaptureInlineEditor.ActiveTool);
+            PositionActionBar();
+        };
         SelectionRect.StrokeThickness = _settings.CaptureBorderWidth;
         var selectionColor = _settings.CaptureBorderColor.Equals("#63E6BE", StringComparison.OrdinalIgnoreCase) ? "#3388FF" : _settings.CaptureBorderColor;
         TrySetBrush(SelectionRect, System.Windows.Shapes.Shape.StrokeProperty, selectionColor);
@@ -118,9 +144,10 @@ public partial class CaptureOverlayWindow : Window
         Width = SystemParameters.VirtualScreenWidth;
         Height = SystemParameters.VirtualScreenHeight;
         SourceInitialized += (_, _) => FitToVirtualScreenPixels();
-        CaptureOcrLanguageBox.SelectedValue = _settings.OcrLanguage;
-        if (CaptureOcrLanguageBox.SelectedIndex < 0) CaptureOcrLanguageBox.SelectedIndex = 3;
-        OcrAutoCopyBox.IsChecked = _settings.OcrAutoCopy;
+        CaptureRecognition.ConfigureCapture(_settings.OcrAutoCopy, IsPrivate);
+        CaptureRecognition.AreaRequested += SelectOcrArea_Click;
+        CaptureRecognition.Cancelled += (_, _) => CloseOcr_Click(this, new RoutedEventArgs());
+        CaptureRecognition.RecognitionCompleted += CaptureRecognitionCompleted;
         ShortcutHints.Visibility = CaptureHintsVisibility;
         var detectionOn = _settings.ShowElementDetection != false;
         DetectionWheelHint.Visibility = detectionOn && _detectElements ? Visibility.Visible : Visibility.Collapsed;
@@ -159,42 +186,120 @@ public partial class CaptureOverlayWindow : Window
         };
         Closed += (_, _) =>
         {
-            _ocrCancellation?.Cancel();
+            CaptureRecognition.CancelCurrent();
             _recordingCancellation?.Cancel();
         };
     }
 
+    private List<Button> _drawingButtons = [];
+    private List<Button> _outputButtons = [];
+
     internal void ApplyCaptureToolbarConfiguration(IEnumerable<string>? order, IEnumerable<string>? enabled)
     {
-        var normalizedOrder = CaptureToolbarCatalog.NormalizeOrder(order);
-        var normalizedEnabled = CaptureToolbarCatalog.NormalizeEnabled(enabled).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var buttons = CaptureActionPanel.Children.OfType<Button>()
-            .Where(button => button.Tag is string)
-            .ToDictionary(button => (string)button.Tag, StringComparer.OrdinalIgnoreCase);
-        foreach (var button in buttons.Values.ToList()) CaptureActionPanel.Children.Remove(button);
-        foreach (var key in normalizedOrder)
+        var actions = CaptureToolbarCatalog.NormalizeEnabled(enabled);
+        if (IsPrivate)
         {
-            if (!buttons.TryGetValue(key, out var button)) continue;
-            button.Visibility = normalizedEnabled.Contains(key) ? Visibility.Visible : Visibility.Collapsed;
-            CaptureActionPanel.Children.Add(button);
+            actions.RemoveAll(key => key.ToUpperInvariant() is "PIN" or "PINTHUMBNAIL" or "RECORD" or "LONGCAPTURE" or "QUICKSAVE");
+            if (!actions.Contains("Copy")) actions.Add("Copy");
         }
+        _outputButtons = ArrangeButtons(CaptureActionPanel, CaptureToolbarCatalog.NormalizeOrder(order), actions);
+        UpdateCaptureOverflow(null);
     }
 
     internal void ApplyCaptureAnnotationToolbarConfiguration(IEnumerable<string>? order, IEnumerable<string>? enabled)
     {
-        var normalizedOrder = AnnotationToolbarCatalog.NormalizeOrder(order);
-        var normalizedEnabled = AnnotationToolbarCatalog.NormalizeEnabled(enabled).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var buttons = CaptureAnnotationToolPanel.Children.OfType<Button>()
-            .Where(button => button.Tag is string)
+        _drawingButtons = ArrangeButtons(CaptureAnnotationToolPanel, AnnotationToolbarCatalog.NormalizeOrder(order),
+            AnnotationToolbarCatalog.NormalizeEnabled(enabled));
+        UpdateCaptureOverflow(null);
+    }
+
+    private static List<Button> ArrangeButtons(Panel panel, List<string> order, List<string> enabled)
+    {
+        var buttons = panel.Children.OfType<Button>()
             .ToDictionary(button => (string)button.Tag, StringComparer.OrdinalIgnoreCase);
-        foreach (var button in buttons.Values.ToList()) CaptureAnnotationToolPanel.Children.Remove(button);
-        foreach (var key in normalizedOrder)
+        var configured = new List<Button>();
+        panel.Children.Clear();
+        foreach (var key in order)
         {
             if (!buttons.TryGetValue(key, out var button)) continue;
-            button.Visibility = normalizedEnabled.Contains(key) ? Visibility.Visible : Visibility.Collapsed;
-            CaptureAnnotationToolPanel.Children.Add(button);
+            button.Visibility = Visibility.Collapsed;
+            panel.Children.Add(button);
+            if (enabled.Contains(key, StringComparer.OrdinalIgnoreCase)) configured.Add(button);
         }
+        return configured;
     }
+
+    private void UpdateCaptureOverflow(string? activeTool)
+    {
+        // Keep the user's ordering. Only the factory layout has a curated shortlist.
+        ShowPrimary(_drawingButtons, 6, AnnotationToolbarCatalog.DefaultOrder,
+            ["Rectangle", "Arrow", "Pencil", "Marker", "Blur", "Text"], activeTool);
+        ShowPrimary(_outputButtons, 5, CaptureToolbarCatalog.DefaultOrder,
+            ["Cancel", "Pin", "Save", "Copy", "OCR"], null);
+        MoreCaptureToolsButton.Visibility = _drawingButtons.Concat(_outputButtons).Any(b => b.Visibility == Visibility.Collapsed)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowPrimary(List<Button> buttons, int limit, string[] defaultOrder, string[] favourites, string? active)
+    {
+        var primary = buttons.Take(limit).ToList();
+        if (!_settings.ShowAllCaptureTools && buttons.Count > limit)
+        {
+            var panel = (Panel)buttons[0].Parent;
+            if (panel.Children.OfType<Button>().Select(b => (string)b.Tag).SequenceEqual(defaultOrder))
+                primary = buttons.OrderByDescending(b => favourites.Contains((string)b.Tag)).Take(limit).ToList();
+            // Reserve one visible slot for the current tool, including keyboard selections.
+            var selected = buttons.Find(b => string.Equals((string)b.Tag, active, StringComparison.OrdinalIgnoreCase));
+            if (selected != null && !primary.Contains(selected)) primary[^1] = selected;
+        }
+        foreach (var button in buttons)
+            button.Visibility = _settings.ShowAllCaptureTools || primary.Contains(button) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private ContextMenu BuildCaptureMenu() => CreateMenu(false);
+
+    private ContextMenu CreateMenu(bool quick)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = MoreCaptureToolsButton,
+            Placement = Canvas.GetTop(ActionBar) < _selection.Top
+                ? System.Windows.Controls.Primitives.PlacementMode.Top
+                : System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+        if (!SystemParameters.HighContrast) menu.SetResourceReference(StyleProperty, "CaptureContextMenu");
+        if (quick)
+        {
+            menu.PlacementTarget = this;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        }
+        foreach (var group in quick ? new[] { _outputButtons } : new[] { _drawingButtons, _outputButtons })
+        {
+            var first = true;
+            foreach (var button in group.Where(b => quick ? (string)b.Tag is "Copy" or "Save" or "Pin" or "OCR" : b.Visibility == Visibility.Collapsed))
+            {
+                if (first && menu.Items.Count > 0) menu.Items.Add(new Separator());
+                first = false;
+                var item = new MenuItem { Header = button.ToolTip, Tag = button.Tag, IsEnabled = button.IsEnabled };
+                if (button.Content is System.Windows.Shapes.Path icon)
+                    item.Icon = ToolbarThemeService.MenuIcon(icon.Data, icon.StrokeThickness == 0);
+                item.Click += (_, _) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                menu.Items.Add(item);
+            }
+        }
+        if (quick && _drawingButtons.Count > 0 && _completionMode != CaptureCompletionMode.FullScreenDraw)
+        {
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            var viewport = ToolbarViewport();
+            var zoom = new MenuItem { Header = L("Enlarge for annotation"), InputGestureText = L("Ctrl + wheel"), IsChecked = _editZoom > 1,
+                IsEnabled = _editZoom > 1 || (_selection.Width < viewport.Width - 32 && _selection.Height < viewport.Height - 230) };
+            zoom.Click += (_, _) => SetEditZoom(_editZoom > 1 ? 1 : 3);
+            menu.Items.Add(zoom);
+        }
+        return menu;
+    }
+
+    private void MoreCaptureTools_Click(object sender, RoutedEventArgs e) => BuildCaptureMenu().IsOpen = true;
 
     private Visibility CaptureHintsVisibility => _settings.ShowCaptureHints ? Visibility.Visible : Visibility.Collapsed;
 
@@ -208,25 +313,48 @@ public partial class CaptureOverlayWindow : Window
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_annotationMode) return;
         if (_ocrAreaSelectionMode)
         {
             BeginOcrAreaDrag(e.GetPosition(OverlayCanvas));
             e.Handled = true;
             return;
         }
+        if (_annotationMode || _captureActionRunning || _dragging || _movingSelection || _resizing) return;
         if (_colorPickerMode)
         {
+            _lastMagnifierTick = 0;
             UpdateColorMagnifier(e.GetPosition(OverlayCanvas));
             _colorMagnifier.TryCopyColor();
             e.Handled = true;
             return;
         }
         if (_recordingRunning || ActionBar.IsMouseOver || OcrPanel.IsMouseOver || RecordingBar.IsMouseOver || RecordingReviewPanel.IsMouseOver || e.OriginalSource is System.Windows.Controls.Button) return;
-        _ocrCancellation?.Cancel();
-        OcrPanel.Visibility = Visibility.Collapsed;
+        if (OcrPanel.Visibility == Visibility.Visible)
+        {
+            CloseOcr_Click(this, e);
+            e.Handled = true;
+            return;
+        }
+        StartSelection(e.GetPosition(OverlayCanvas));
+    }
+
+    private void StartSelection(Point point)
+    {
+        _start = point;
+        _pressTarget = _detectedSelection.Contains(point) ? _detectedSelection : Rect.Empty;
+        ShortcutHints.Visibility = Visibility.Collapsed;
+        if (_selection.Width >= 3 && _selection.Height >= 3 && _selection.Contains(point))
+        {
+            _movingSelection = true;
+            _resizeStartRect = _selection;
+            ActionBar.Visibility = Visibility.Collapsed;
+            CaptureMouse();
+            return;
+        }
+        CrossHorizontal.Visibility = CrossVertical.Visibility = _settings.ShowCrossLines ? Visibility.Visible : Visibility.Collapsed;
+        _ocrAreaSelection = Rect.Empty;
+        _ocrHistoryRecordId = null;
         _dragging = true;
-        _start = e.GetPosition(OverlayCanvas);
         _selection = new Rect(_start, _start);
         SelectionRect.Visibility = Visibility.Visible;
         SizeBadge.Visibility = _settings.ShowCaptureSize ? Visibility.Visible : Visibility.Collapsed;
@@ -234,20 +362,37 @@ public partial class CaptureOverlayWindow : Window
         SelectionHandles.Visibility = Visibility.Collapsed;
         ClearDetectionHighlight();
         CaptureMouse();
-        UpdateSelection(e.GetPosition(OverlayCanvas));
+        UpdateSelection(point);
+    }
+
+    private void MoveSelection(Point point)
+    {
+        var delta = point - _start;
+        _selection = new Rect(
+            Math.Clamp(_resizeStartRect.X + delta.X, 0, Math.Max(0, ActualWidth - _resizeStartRect.Width)),
+            Math.Clamp(_resizeStartRect.Y + delta.Y, 0, Math.Max(0, ActualHeight - _resizeStartRect.Height)),
+            _resizeStartRect.Width, _resizeStartRect.Height);
+        RenderSelection();
     }
 
     private void Window_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
         var point = e.GetPosition(OverlayCanvas);
+        if (_movingSelection) { MoveSelection(point); return; }
+        if (_ocrAreaSelectionMode)
+        {
+            if (_ocrAreaDragging) UpdateOcrAreaDrag(point);
+            return;
+        }
         if (_annotationMode)
         {
             if (_resizing) UpdateResize(point);
             return;
         }
-        if (_ocrAreaSelectionMode)
+        if (OcrPanel.Visibility == Visibility.Visible || _recordingRunning) return;
+        if (!_resizing && !_dragging && ActionBar.Visibility == Visibility.Visible)
         {
-            if (_ocrAreaDragging) UpdateOcrAreaDrag(point);
+            Cursor = _selection.Contains(point) ? Cursors.SizeAll : Cursors.Cross;
             return;
         }
         if (_settings.ShowCrossLines)
@@ -283,7 +428,7 @@ public partial class CaptureOverlayWindow : Window
 
     private void UpdateColorMagnifier(Point overlayPoint)
     {
-        if (!ColorMagnifierEnabled || _annotationMode || _recordingRunning || _ocrAreaSelectionMode)
+        if (!ColorMagnifierEnabled || _annotationMode || _recordingRunning || _ocrAreaSelectionMode || ActionBar.Visibility == Visibility.Visible)
         {
             _colorMagnifier.Visibility = Visibility.Collapsed;
             return;
@@ -329,7 +474,17 @@ public partial class CaptureOverlayWindow : Window
 
     private void Window_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_annotationMode)
+        if (_movingSelection)
+        {
+            MoveSelection(e.GetPosition(OverlayCanvas));
+            _movingSelection = false;
+            ReleaseMouseCapture();
+            ActionBar.Visibility = Visibility.Visible;
+            PositionActionBar();
+            e.Handled = true;
+            return;
+        }
+        if (_annotationMode && !_ocrAreaSelectionMode)
         {
             if (_resizing)
             {
@@ -359,15 +514,21 @@ public partial class CaptureOverlayWindow : Window
             return;
         }
         if (!_dragging) return;
+        FinishSelection(e.GetPosition(OverlayCanvas));
+    }
+
+    private void FinishSelection(Point point)
+    {
         _dragging = false;
         ReleaseMouseCapture();
-        UpdateSelection(e.GetPosition(OverlayCanvas));
-
+        UpdateSelection(point);
         if (_selection.Width < 3 || _selection.Height < 3)
         {
-            if (_detectedSelection.Width >= 3 && _detectedSelection.Height >= 3)
+            if (_pressTarget.Width >= 3 && _pressTarget.Height >= 3 &&
+                Math.Abs(point.X - _start.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(point.Y - _start.Y) < SystemParameters.MinimumVerticalDragDistance)
             {
-                _selection = _detectedSelection;
+                _selection = _pressTarget;
                 RenderSelection();
             }
             else
@@ -447,8 +608,8 @@ public partial class CaptureOverlayWindow : Window
         var virtualBounds = DisplayTopologyService.VirtualBoundsPixels();
         SizeText.Text = $"{virtualBounds.Left + pixelRegion.X}, {virtualBounds.Top + pixelRegion.Y}   {pixelRegion.Width} × {pixelRegion.Height} px";
         SizeBadge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(SizeBadge, Math.Min(ActualWidth - 100, _selection.X));
-        Canvas.SetTop(SizeBadge, Math.Max(4, _selection.Y - 36));
+        Canvas.SetLeft(SizeBadge, Math.Clamp(_selection.X, 4, Math.Max(4, ActualWidth - SizeBadge.DesiredSize.Width - 4)));
+        Canvas.SetTop(SizeBadge, Math.Max(4, _selection.Y - SizeBadge.DesiredSize.Height - 9));
     }
 
 
@@ -494,7 +655,8 @@ public partial class CaptureOverlayWindow : Window
 
     private void Handle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: string handle }) return;
+        if (sender is not FrameworkElement { Tag: string handle } || _captureActionRunning) return;
+        if (OcrPanel.Visibility == Visibility.Visible) CloseOcr_Click(this, e);
         if (_annotationMode)
         {
             var document = CaptureInlineEditor.SnapshotDocument();
@@ -502,6 +664,7 @@ public partial class CaptureOverlayWindow : Window
             _annotationResizePixelRegion = SelectedPixelRegion();
         }
         _resizing = true;
+        SizeBadge.Visibility = _settings.ShowCaptureSize ? Visibility.Visible : Visibility.Collapsed;
         _resizeHandle = handle;
         _resizeStart = e.GetPosition(OverlayCanvas);
         _resizeStartRect = _selection;
@@ -570,7 +733,7 @@ public partial class CaptureOverlayWindow : Window
         if (_recordingRunning || _recordingReviewRunning) PositionRecordingControls();
         if (_annotationMode)
         {
-            CaptureInlineEditor.UpdateCaptureOverlayBounds(_selection, new Size(ActualWidth, ActualHeight), _selection);
+            RefreshZoomSurface();
         }
     }
 
@@ -601,12 +764,14 @@ public partial class CaptureOverlayWindow : Window
 
     private void Recapture_Click(object sender, RoutedEventArgs e)
     {
-        _ocrCancellation?.Cancel();
+        CaptureRecognition.CancelCurrent();
         OcrPanel.Visibility = Visibility.Collapsed;
         _annotationHistoryRecordId = null;
         _ocrHistoryRecordId = null;
         if (_annotationMode)
         {
+            _editZoom = 1;
+            ZoomBadge.Visibility = Visibility.Collapsed;
             _annotationMode = false;
             CaptureInlineEditor.Visibility = Visibility.Collapsed;
             SetCaptureAnnotationActiveTool(null);
@@ -619,21 +784,21 @@ public partial class CaptureOverlayWindow : Window
     private void BeginInlineAnnotation(string? initialTool = null)
     {
         if (_annotationMode || !EnsureSelection()) return;
-        // Preserve the user's existing toolbar anchor when annotation starts.
-        // Every primary command already occupies a permanent slot, so opening
-        // the property row must not alter the toolbar's size or position.
+        // Measure the property row with the primary bar so both stay outside
+        // the capture, including when a tool opens at a monitor edge.
         PositionActionBar();
         var toolbarLeft = Canvas.GetLeft(ActionBar);
         var toolbarTop = Canvas.GetTop(ActionBar);
         _annotationMode = true;
-        _ocrCancellation?.Cancel();
+        _colorMagnifier.Visibility = Visibility.Collapsed;
+        CaptureRecognition.CancelCurrent();
         OcrPanel.Visibility = Visibility.Collapsed;
         ActionBar.Visibility = Visibility.Visible;
         ActionBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var actionWidth = ActionBar.DesiredSize.Width;
         var actionHeight = ActionBar.DesiredSize.Height;
         Canvas.SetLeft(ActionBar, Math.Clamp(toolbarLeft, 8, Math.Max(8, ActualWidth - actionWidth - 8)));
-        Canvas.SetTop(ActionBar, Math.Clamp(toolbarTop, 8, Math.Max(8, ActualHeight - actionHeight - 98)));
+        Canvas.SetTop(ActionBar, toolbarTop);
         var actionBounds = ActionBarBounds();
         SelectionRect.Fill = Brushes.Transparent;
         SelectionHandles.Visibility = Visibility.Visible;
@@ -646,18 +811,9 @@ public partial class CaptureOverlayWindow : Window
         CaptureInlineEditor.Visibility = Visibility.Visible;
         Canvas.SetLeft(CaptureInlineEditor, 0);
         Canvas.SetTop(CaptureInlineEditor, 0);
-        // Keep the hidden inline editor's tool set identical to the capture
-        // annotation toolbar so ActivateConfiguredTool can enable tools that
-        // are visible on the action bar even when they are off in Preferences.
-        var captureToolOrder = CaptureAnnotationToolPanel.Children.OfType<Button>()
-            .Select(button => button.Tag as string)
-            .Where(tag => !string.IsNullOrWhiteSpace(tag))
-            .Cast<string>()
-            .ToList();
-        var captureToolEnabled = CaptureAnnotationToolPanel.Children.OfType<Button>()
-            .Where(button => button.Visibility == Visibility.Visible && button.Tag is string)
-            .Select(button => (string)button.Tag)
-            .ToList();
+        // Overflow tools remain enabled in the editor and keep their keyboard shortcuts.
+        var captureToolOrder = CaptureAnnotationToolPanel.Children.OfType<Button>().Select(b => (string)b.Tag);
+        var captureToolEnabled = _drawingButtons.Select(b => (string)b.Tag).ToList();
         CaptureInlineEditor.ApplyToolbarConfiguration(captureToolOrder, captureToolEnabled);
         CaptureInlineEditor.LoadImage(SelectedImage());
         CaptureInlineEditor.ConfigureCaptureOverlay(_selection, new Size(ActualWidth, ActualHeight), _selection,
@@ -673,11 +829,13 @@ public partial class CaptureOverlayWindow : Window
             CaptureInlineEditor.ActivateConfiguredTool(initialTool);
             SetCaptureAnnotationActiveTool(initialTool);
         }
+        PositionActionBar();
         CaptureInlineEditor.Focus();
     }
 
     private void SetCaptureAnnotationActiveTool(string? activeTool)
     {
+        UpdateCaptureOverflow(activeTool);
         foreach (var button in CaptureAnnotationToolPanel.Children.OfType<Button>())
         {
             var isActive = activeTool is not null &&
@@ -705,11 +863,8 @@ public partial class CaptureOverlayWindow : Window
 
     private void UpdateCaptureAnnotationHistoryButtons()
     {
-        // These slots never appear or disappear. They are muted while the user
-        // is only choosing a capture, then become available as soon as an
-        // annotation tool opens (a no-history click simply has no effect).
-        CaptureUndoButton.IsEnabled = _annotationMode;
-        CaptureRedoButton.IsEnabled = _annotationMode;
+        CaptureUndoButton.IsEnabled = _annotationMode && CaptureInlineEditor.CanUndo;
+        CaptureRedoButton.IsEnabled = _annotationMode && CaptureInlineEditor.CanRedo;
     }
 
     private void ExitInlineAnnotation()
@@ -720,6 +875,8 @@ public partial class CaptureOverlayWindow : Window
             Close();
             return;
         }
+        _editZoom = 1;
+        ZoomBadge.Visibility = Visibility.Collapsed;
         _annotationMode = false;
         CaptureInlineEditor.Visibility = Visibility.Collapsed;
         SetCaptureAnnotationActiveTool(null);
@@ -744,6 +901,7 @@ public partial class CaptureOverlayWindow : Window
 
     private async Task StoreCaptureAnnotationAsync(AnnotationAppliedEventArgs document, string sourceKind)
     {
+        if (IsPrivate) return;
         var region = SelectedPixelRegion();
         await _annotationStoreGate.WaitAsync();
         try
@@ -759,7 +917,7 @@ public partial class CaptureOverlayWindow : Window
         {
             await StoreCaptureAnnotationAsync(document, "Edited");
             await AutoSaveAsync(document.FlattenedImage);
-            Close();
+            FinishOutput();
         });
 
     private async Task<(BitmapSource Image, bool AnnotationStored)> CurrentResultImageAsync(string sourceKind)
@@ -791,11 +949,12 @@ public partial class CaptureOverlayWindow : Window
 
     private async void PinSelection(bool asThumbnail)
     {
+        if (IsPrivate) return;
         await RunCaptureActionAsync(async () =>
         {
             var pixelRegion = SelectedPixelRegion();
             var (image, annotationStored) = await CurrentResultImageAsync("Pinned");
-            Clipboard.SetImage(image);
+            ClipboardWriter.SetImage(image);
             string? historyRecordId;
             if (!annotationStored)
                 historyRecordId = (await HistoryService.AddAsync(image, pixelRegion, _screen, "Pinned")).Id;
@@ -810,7 +969,7 @@ public partial class CaptureOverlayWindow : Window
                 virtualBounds.Top + pixelRegion.Y,
                 pixelRegion.Width,
                 pixelRegion.Height);
-            Close();
+            FinishOutput();
             var pin = new PinnedImageWindow(image, historyRecordId: historyRecordId, initialScreenPixelBounds: pinBounds);
             pin.Show();
             if (asThumbnail) pin.SetThumbnailMode(true);
@@ -836,7 +995,7 @@ public partial class CaptureOverlayWindow : Window
         ActionBar.Visibility = Visibility.Visible;
     }
 
-    private async void Recognize_Click(object sender, RoutedEventArgs e) => await RunCaptureOcrAsync(_settings.OcrAutoCopy);
+    private async void Recognize_Click(object sender, RoutedEventArgs e) => await RunCaptureOcrAsync(false);
 
     private async void LongCapture_Click(object sender, RoutedEventArgs e) => await RunLongCaptureAsync();
 
@@ -865,23 +1024,23 @@ public partial class CaptureOverlayWindow : Window
             var region = SelectedPixelRegion();
             var (image, annotationStored) = await CurrentResultImageAsync("Saved");
             await SaveOutputAsync(image, dialog.FileName);
-            if (!annotationStored) await HistoryService.AddAsync(image, region, _screen, "Saved");
-            Close();
+            if (!IsPrivate && !annotationStored) await HistoryService.AddAsync(image, region, _screen, "Saved");
+            FinishOutput(L("Saved"));
         });
     }
 
     private async void QuickSave_Click(object sender, RoutedEventArgs e)
     {
+        if (IsPrivate) return;
         await RunCaptureActionAsync(async () =>
         {
             var region = SelectedPixelRegion();
             var (image, annotationStored) = await CurrentResultImageAsync("Saved");
             var path = SettingsService.CreateOutputPath(_settings.QuickSaveFolder, _settings.OutputFileName);
             await SaveOutputAsync(image, path);
-            Clipboard.SetImage(image);
+            ClipboardWriter.SetImage(image);
             if (!annotationStored) await HistoryService.AddAsync(image, region, _screen, "Saved");
-            if (_settings.ShowSaveNotification) System.Media.SystemSounds.Asterisk.Play();
-            Close();
+            FinishOutput(L("Saved"));
         });
     }
 
@@ -891,16 +1050,16 @@ public partial class CaptureOverlayWindow : Window
         {
             var region = SelectedPixelRegion();
             var (image, annotationStored) = await CurrentResultImageAsync("Copied");
-            Clipboard.SetImage(image);
-            if (!annotationStored) await HistoryService.AddAsync(image, region, _screen, "Copied");
+            ClipboardWriter.SetImage(image);
+            if (!IsPrivate && !annotationStored) await HistoryService.AddAsync(image, region, _screen, "Copied");
             await AutoSaveAsync(image);
-            Close();
+            FinishOutput(L("Copied"));
         });
     }
 
     private Task AutoSaveAsync(BitmapSource image)
     {
-        if (!_settings.AutoSave || string.IsNullOrWhiteSpace(_settings.AutoSaveFolder)) return Task.CompletedTask;
+        if (IsPrivate || !_settings.AutoSave || string.IsNullOrWhiteSpace(_settings.AutoSaveFolder)) return Task.CompletedTask;
         return SaveOutputAsync(image, SettingsService.CreateOutputPath(_settings.AutoSaveFolder, _settings.OutputFileName));
     }
 
@@ -933,9 +1092,34 @@ public partial class CaptureOverlayWindow : Window
             e.Handled = true;
             return;
         }
+        if (OcrPanel.Visibility == Visibility.Visible)
+        {
+            if (e.Key == Key.Escape) { if (!e.IsRepeat && !CaptureRecognition.DismissReview()) CloseOcr_Click(this, e); e.Handled = true; }
+            return;
+        }
+        if (e.OriginalSource is TextBox or ComboBox && e.Key != Key.Escape) return;
+        if (_captureActionRunning) { e.Handled = true; return; }
+        if (!_recordingRunning && !_colorPickerMode && !_dragging && !_movingSelection && !_resizing &&
+            _selection.Width >= 3 && _selection.Height >= 3)
+        {
+            if ((Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C) ||
+                (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Enter && e.OriginalSource is not Button))
+            {
+                e.Handled = true;
+                CompleteCopy();
+                return;
+            }
+            if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) Save_Click(this, e);
+                return;
+            }
+        }
         if (_annotationMode)
         {
-            if (e.Key == Key.Escape) Close();
+            if (AccessibilityService.TryHandleToolbarNavigation(e, CaptureToolbarHosts)) return;
+            if (e.Key == Key.Escape && !e.IsRepeat && !CaptureInlineEditor.DismissCaptureTool()) Close();
             e.Handled = true;
             return;
         }
@@ -953,13 +1137,23 @@ public partial class CaptureOverlayWindow : Window
         }
         if (e.Key == Key.Escape)
         {
-            if (OcrPanel.Visibility == Visibility.Visible) CloseOcr_Click(this, new RoutedEventArgs()); else Close();
+            Close();
             e.Handled = true;
             return;
         }
         if (AccessibilityService.TryHandleToolbarNavigation(e, CaptureToolbarHosts))
             return;
-        if (e.Key == Key.Tab)
+        if (e.Key == Key.F1 && !_colorPickerMode && !_dragging && !_resizing && !_movingSelection)
+        {
+            if (e.IsRepeat) { e.Handled = true; return; }
+            var expand = ShortcutHints.Visibility != Visibility.Visible || ShortcutDetails.Visibility != Visibility.Visible;
+            ShortcutDetails.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            ShortcutHints.Visibility = expand ? Visibility.Visible : (_selection.Width >= 3 ? Visibility.Collapsed : CaptureHintsVisibility);
+            PositionHints();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Tab && _selection.Width < 3)
         {
             if (_settings.ShowElementDetection == false)
             {
@@ -977,13 +1171,13 @@ public partial class CaptureOverlayWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key is Key.OemComma or Key.OemPeriod)
+        if (!_dragging && !_resizing && !_movingSelection && e.Key is Key.OemComma or Key.OemPeriod)
         {
             CycleRegionHistory(e.Key == Key.OemComma ? 1 : -1);
             e.Handled = true;
             return;
         }
-        if (e.Key is Key.W or Key.A or Key.S or Key.D)
+        if ((Keyboard.Modifiers & ~ModifierKeys.Shift) == 0 && e.Key is Key.W or Key.A or Key.S or Key.D)
         {
             var cursor = Forms.Cursor.Position;
             var step = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 10 : 1;
@@ -1007,27 +1201,29 @@ public partial class CaptureOverlayWindow : Window
                 return;
             }
         }
-        if (e.Key == Key.C)
+        if (e.Key == Key.C && (Keyboard.Modifiers & ~ModifierKeys.Shift) == 0)
         {
             if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
             {
-                if (!_colorPickerMode)
+                if (!_colorPickerMode && !_dragging && !_movingSelection && !_resizing)
                     _ = RunCaptureOcrAsync(true);
             }
-            else if (ColorMagnifierEnabled && _colorMagnifier.Visibility == Visibility.Visible)
+            else if (ColorMagnifierEnabled)
             {
+                _colorMagnifier.UpdateFromCapture(_screen, Mouse.GetPosition(OverlayCanvas), ActualWidth, ActualHeight);
                 _colorMagnifier.TryCopyColor();
             }
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.L)
+        if (_dragging || _movingSelection || _resizing) return;
+        if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.None)
         {
             _ = RunLongCaptureAsync();
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.R)
+        if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.None)
         {
             _ = RunRecordingAsync();
             e.Handled = true;
@@ -1048,20 +1244,20 @@ public partial class CaptureOverlayWindow : Window
                 if (dx != 0)
                 {
                     var right = _selection.Right;
-                    _selection.X = Math.Clamp(_selection.X + dx, 0, right - pixelX);
+                    _selection.X = Math.Clamp(_selection.X + dx, 0, Math.Max(0, right - Math.Max(3, pixelX / multiplier)));
                     _selection.Width = right - _selection.X;
                 }
                 if (dy != 0)
                 {
                     var bottom = _selection.Bottom;
-                    _selection.Y = Math.Clamp(_selection.Y + dy, 0, bottom - pixelY);
+                    _selection.Y = Math.Clamp(_selection.Y + dy, 0, Math.Max(0, bottom - Math.Max(3, pixelY / multiplier)));
                     _selection.Height = bottom - _selection.Y;
                 }
             }
             else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
             {
-                _selection.Width = Math.Max(pixelX, Math.Min(ActualWidth - _selection.X, _selection.Width + dx));
-                _selection.Height = Math.Max(pixelY, Math.Min(ActualHeight - _selection.Y, _selection.Height + dy));
+                _selection.Width = Math.Clamp(_selection.Width + dx, 3, Math.Max(3, ActualWidth - _selection.X));
+                _selection.Height = Math.Clamp(_selection.Height + dy, 3, Math.Max(3, ActualHeight - _selection.Y));
             }
             else
             {
@@ -1072,16 +1268,15 @@ public partial class CaptureOverlayWindow : Window
             PositionActionBar();
             e.Handled = true;
         }
-        if (e.Key == Key.Enter && _selection.Width >= 3)
-        {
-            Clipboard.SetImage(SelectedImage());
-            Close();
-        }
     }
 
     private void ResetSelection()
     {
         _selection = Rect.Empty;
+        Cursor = Cursors.Cross;
+        ShortcutHints.Visibility = CaptureHintsVisibility;
+        CrossHorizontal.Visibility = CrossVertical.Visibility = _settings.ShowCrossLines ? Visibility.Visible : Visibility.Collapsed;
+        PositionHints();
         _detectionCandidates = [];
         _lastDetectionScreenPoint = new Point(double.NaN, double.NaN);
         SelectionRect.Visibility = Visibility.Collapsed;

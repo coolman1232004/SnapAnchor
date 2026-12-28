@@ -1,4 +1,5 @@
 using SnapAnchor.Models;
+using SnapAnchor.Windows;
 using SnapAnchor.Services;
 using System.Diagnostics;
 using System.Windows;
@@ -15,30 +16,214 @@ internal sealed class RecognitionCompletedEventArgs(RecognitionResult result) : 
 public partial class RecognitionControl : UserControl
 {
     private BitmapSource? _image;
-    private RecognitionResult? _result;
     private CancellationTokenSource? _cancellation;
     private bool _loaded;
+    private IReadOnlyList<RecognizedWord> _words = [];
+    internal event RoutedEventHandler? AreaRequested;
+    internal bool AutoCopyEnabled => AutoCopy.IsChecked == true;
+    internal bool PrivateMode { get; set; }
+
+    internal void ConfigureCapture(bool autoCopy, bool isPrivate)
+    {
+        PrivateMode = isPrivate;
+        AreaButton.Visibility = Visibility.Visible;
+        AutoCopy.Visibility = SearchButton.Visibility = OpenButton.Visibility = isPrivate ? Visibility.Collapsed : Visibility.Visible;
+        AutoCopy.IsChecked = autoCopy && !isPrivate;
+    }
+
+    private void Area_Click(object sender, RoutedEventArgs e) => AreaRequested?.Invoke(this, e);
+    private void AutoCopy_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = SettingsService.Load();
+        settings.OcrAutoCopy = AutoCopyEnabled;
+        SettingsService.Save(settings);
+    }
+
+    private void Layout_Click(object sender, RoutedEventArgs e)
+    {
+        var columns = ResultBox.TextWrapping == TextWrapping.Wrap;
+        ResultBox.TextWrapping = columns ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        ResultBox.HorizontalScrollBarVisibility = columns ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        ResultBox.FontFamily = new System.Windows.Media.FontFamily(columns ? "Consolas" : "Segoe UI");
+    }
+
+    private void Table_Click(object sender, RoutedEventArgs e)
+    {
+        var text = RecognitionTools.Table(_words);
+        if (text.Length == 0) StatusText.Text = L("No table found");
+        else new TableWindow(text) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
+    private List<Int32Rect> _masks = [];
+    private Point _start;
+    private System.Windows.Shapes.Rectangle? _drag;
+
+    private void ReviewMasks_Click(object sender, RoutedEventArgs e)
+    {
+        if (_image is null) return;
+        try { _masks = RecognitionTools.FindSensitive(_words, _image.PixelWidth, _image.PixelHeight); }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { _masks = []; }
+        ReviewImage.Source = _image;
+        ReviewImage.Width = _image.PixelWidth;
+        ReviewImage.Height = _image.PixelHeight;
+        EditorHeader.Visibility = RecognitionLayout.Visibility = Visibility.Collapsed;
+        Review.Visibility = Visibility.Visible;
+        DrawMasks();
+        Review.Focus();
+    }
+
+    private void DrawMasks()
+    {
+        MaskCanvas.Children.Clear();
+        foreach (var rect in _masks)
+        {
+            var shape = new System.Windows.Shapes.Rectangle { Width = rect.Width, Height = rect.Height, Fill = System.Windows.Media.Brushes.Black };
+            Canvas.SetLeft(shape, rect.X);
+            Canvas.SetTop(shape, rect.Y);
+            MaskCanvas.Children.Add(shape);
+        }
+        MaskHint.Text = _masks.Count == 0 ? L("Drag to cover private details. No masks yet.")
+            : L("Check for missed details. Drag to add a mask. Copying leaves the original unchanged.");
+        MaskSave.IsEnabled = MaskCopy.IsEnabled = MaskUndo.IsEnabled = _masks.Count > 0;
+    }
+
+    private void MaskUndo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_masks.Count > 0) _masks.RemoveAt(_masks.Count - 1);
+        DrawMasks();
+    }
+
+    private void Mask_Start(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!MaskCanvas.CaptureMouse()) return;
+        _start = e.GetPosition(MaskCanvas);
+        _drag = new System.Windows.Shapes.Rectangle { Fill = System.Windows.Media.Brushes.Black, Opacity = 0.65 };
+        MaskCanvas.Children.Add(_drag);
+        e.Handled = true;
+    }
+
+    private Rect DragBounds(Point current) => Rect.Intersect(new Rect(_start, current), new Rect(MaskCanvas.RenderSize));
+
+    private void Mask_Move(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_drag is null) return;
+        var rect = DragBounds(e.GetPosition(MaskCanvas));
+        if (rect.IsEmpty) return;
+        Canvas.SetLeft(_drag, rect.Left);
+        Canvas.SetTop(_drag, rect.Top);
+        _drag.Width = rect.Width;
+        _drag.Height = rect.Height;
+    }
+
+    private void Mask_Finish(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_drag is null) return;
+        var rect = DragBounds(e.GetPosition(MaskCanvas));
+        if (!rect.IsEmpty && rect.Width >= 1 && rect.Height >= 1)
+            _masks.Add(new Int32Rect((int)rect.Left, (int)rect.Top, (int)Math.Ceiling(rect.Right) - (int)rect.Left,
+                (int)Math.Ceiling(rect.Bottom) - (int)rect.Top));
+        MaskCanvas.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void Mask_Lost(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _drag = null;
+        DrawMasks();
+    }
+
+    internal bool DismissReview()
+    {
+        if (Review.Visibility != Visibility.Visible) return false;
+        Review.Visibility = Visibility.Collapsed;
+        MaskCanvas.ReleaseMouseCapture();
+        MaskCanvas.Children.Clear();
+        _masks.Clear();
+        ReviewImage.Source = null;
+        EditorHeader.Visibility = RecognitionLayout.Visibility = Visibility.Visible;
+        MaskButton.Focus();
+        return true;
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => DismissReview();
+
+    private void CopyMasked_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReviewImage.Source is not BitmapSource image || _masks.Count == 0 || _drag != null) return;
+        try { ClipboardWriter.SetImage(RecognitionTools.Mask(image, _masks)); DismissReview(); StatusText.Text = L("Copied"); }
+        catch (Exception ex) { MaskHint.Text = ex.Message; }
+    }
+
+    internal void ShowMessage(string message)
+    {
+        CancelCurrent();
+        DismissReview();
+        _words = [];
+        _loaded = false;
+        _image = null;
+        _locations.Clear();
+        WordMarks.Children.Clear();
+        ConfidenceKey.Visibility = Visibility.Collapsed;
+        PreviewImage.Source = null;
+        ResultBox.Clear();
+        ResultBox.IsReadOnly = true;
+        TableButton.IsEnabled = MaskButton.IsEnabled = ScanButton.IsEnabled = false;
+        StatusText.Text = message;
+        UpdateResultActions();
+    }
 
     internal event EventHandler<RecognitionCompletedEventArgs>? RecognitionCompleted;
     internal event EventHandler? Cancelled;
 
     public RecognitionControl()
     {
+        ApplicationThemeService.EnsureResources(this);
         InitializeComponent();
         LanguageBox.SelectedValue = SettingsService.Load().OcrLanguage;
         if (LanguageBox.SelectedIndex < 0) LanguageBox.SelectedIndex = 3;
-        Unloaded += (_, _) => _cancellation?.Cancel();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.IsRepeat && e.Key == System.Windows.Input.Key.C && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+            {
+                e.Handled = true;
+                return;
+            }
+            if (Review.Visibility == Visibility.Visible)
+            {
+                if (e.Key == System.Windows.Input.Key.Escape) { DismissReview(); e.Handled = true; }
+                if (e.Key == System.Windows.Input.Key.C && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+                { CopyMasked_Click(this, e); e.Handled = true; }
+            }
+            else if (e.Key == System.Windows.Input.Key.C && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control && CopyButton.IsEnabled)
+            { Copy_Click(this, e); e.Handled = true; }
+        };
+        ResultBox.GotKeyboardFocus += (_, _) => HighlightWord();
+        Unloaded += (_, _) => CancelCurrent();
     }
 
-    public async Task LoadImageAsync(BitmapSource image)
+    public Task LoadImageAsync(BitmapSource image) => LoadImageAsync(image, null);
+
+    internal async Task LoadImageAsync(BitmapSource image, RecognitionResult? cachedResult)
     {
+        CancelCurrent();
+        DismissReview();
         _image = image;
+        _words = [];
+        PreviewSurface.Width = image.PixelWidth;
+        PreviewSurface.Height = image.PixelHeight;
         PreviewImage.Source = image;
+        ScanButton.IsEnabled = true;
         _loaded = true;
-        await ScanAsync();
+        if (cachedResult is not null) ApplyResult(cachedResult);
+        else await ScanAsync();
     }
 
-    internal void CancelCurrent() => _cancellation?.Cancel();
+    internal void CancelCurrent()
+    {
+        _cancellation?.Cancel();
+        _cancellation = null;
+        ScanButton.IsEnabled = true;
+    }
 
     private async void Scan_Click(object sender, RoutedEventArgs e) => await ScanAsync();
 
@@ -47,8 +232,13 @@ public partial class RecognitionControl : UserControl
         if (!_loaded || _image is null) return;
         _cancellation?.Cancel();
         var cancellation = _cancellation = new CancellationTokenSource();
-        ScanButton.IsEnabled = false;
+        ScanButton.IsEnabled = TableButton.IsEnabled = MaskButton.IsEnabled = false;
+        _words = [];
+        _locations.Clear();
+        WordMarks.Children.Clear();
+        ConfidenceKey.Visibility = Visibility.Collapsed;
         CopyButton.IsEnabled = SearchButton.IsEnabled = OpenButton.IsEnabled = false;
+        ResultBox.IsReadOnly = true;
         StatusText.Text = L("Recognizing locally…");
         ResultBox.Text = string.Empty;
 
@@ -57,16 +247,8 @@ public partial class RecognitionControl : UserControl
             var language = LanguageBox.SelectedValue as string ?? "eng";
             var result = await RecognitionService.RecognizeAsync(_image, language, cancellation.Token);
             if (cancellation.IsCancellationRequested || !ReferenceEquals(_cancellation, cancellation)) return;
-            _result = result;
-            ResultBox.Text = FormatResult(_result);
-            var content = _result.HasContent;
-            CopyButton.IsEnabled = content;
-            SearchButton.IsEnabled = !string.IsNullOrWhiteSpace(_result.Text);
-            OpenButton.IsEnabled = TryGetWebUri(_result, out _);
-            StatusText.Text = content
-                ? BuildStatus(_result)
-                : string.IsNullOrWhiteSpace(_result.ErrorMessage) ? L("No text or code was found.") : _result.ErrorMessage;
-            RecognitionCompleted?.Invoke(this, new RecognitionCompletedEventArgs(_result));
+            ApplyResult(result);
+            RecognitionCompleted?.Invoke(this, new RecognitionCompletedEventArgs(result));
         }
         catch (OperationCanceledException)
         {
@@ -78,12 +260,61 @@ public partial class RecognitionControl : UserControl
         }
         finally
         {
-            if (ReferenceEquals(_cancellation, cancellation)) { ScanButton.IsEnabled = true; _cancellation = null; }
+            if (ReferenceEquals(_cancellation, cancellation)) { ScanButton.IsEnabled = MaskButton.IsEnabled = true; _cancellation = null; ResultBox.IsReadOnly = false; UpdateResultActions(); }
             cancellation.Dispose();
         }
     }
 
-    private static string FormatResult(RecognitionResult result)
+    private void ApplyResult(RecognitionResult result)
+    {
+        _words = result.RecognizedWords;
+        TableButton.IsEnabled = _words.Count != 0;
+        MaskButton.IsEnabled = _image != null;
+        ResultBox.Text = FormatResult(result);
+        ResultBox.IsReadOnly = false;
+        MapWords();
+        StatusText.Text = result.HasContent ? BuildStatus(result)
+            : string.IsNullOrWhiteSpace(result.ErrorMessage) ? L("No text or code was found.") : result.ErrorMessage;
+        UpdateResultActions();
+    }
+
+    private void Result_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (CopyButton is not null) UpdateResultActions();
+        if (!ResultBox.IsReadOnly && WordMarks != null) MapWords();
+        if (StatusText is not null && !ResultBox.IsReadOnly)
+            StatusText.Text = LocalizationService.Format("{0} text characters", ResultBox.Text.Length.ToString("N0"));
+    }
+
+    private void Result_SelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (CopyButton is not null) UpdateResultActions();
+        HighlightWord();
+    }
+
+    private void UpdateResultActions()
+    {
+        var text = ActionText();
+        CopyButton.IsEnabled = SearchButton.IsEnabled = !ResultBox.IsReadOnly && !string.IsNullOrWhiteSpace(text);
+        OpenButton.IsEnabled = !ResultBox.IsReadOnly && TryGetWebUri(text, out _);
+    }
+
+    private void Control_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (PreviewFrame is null) return;
+        var wide = ActualWidth >= 680;
+        PreviewColumn.Width = wide ? new GridLength(2, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
+        ResultColumn.Width = wide ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
+        var showPreview = wide || ActualHeight >= 540;
+        PreviewFrame.Visibility = showPreview ? Visibility.Visible : Visibility.Collapsed;
+        PreviewFrame.Margin = wide ? new Thickness(0, 0, 10, 0) : new Thickness(0, 0, 0, 10);
+        PreviewRow.Height = wide || !showPreview ? new GridLength(1, GridUnitType.Star) : new GridLength(140);
+        ResultRow.Height = wide || !showPreview ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        Grid.SetColumn(ResultFrame, wide ? 1 : 0);
+        Grid.SetRow(ResultFrame, wide || !showPreview ? 0 : 1);
+    }
+
+    internal static string FormatResult(RecognitionResult result)
     {
         var sections = new List<string>();
         if (!string.IsNullOrWhiteSpace(result.Text)) sections.Add(result.Text.Trim());
@@ -97,7 +328,6 @@ public partial class RecognitionControl : UserControl
         var pieces = new List<string>();
         if (!string.IsNullOrWhiteSpace(result.Text)) pieces.Add(LocalizationService.Format("{0} text characters", result.Text.Length.ToString("N0")));
         if (!string.IsNullOrWhiteSpace(result.BarcodeText)) pieces.Add(string.IsNullOrWhiteSpace(result.BarcodeFormat) ? L("code found") : LocalizationService.Format("{0} found", result.BarcodeFormat));
-        pieces.Add(L("saved with capture history"));
         return string.Join(" • ", pieces);
     }
 
@@ -111,12 +341,19 @@ public partial class RecognitionControl : UserControl
 
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(ResultBox.Text)) Clipboard.SetText(ResultBox.Text);
+        var text = ActionText();
+        if (!string.IsNullOrWhiteSpace(text)) CopyText(text);
+    }
+
+    internal void CopyText(string text)
+    {
+        try { ClipboardWriter.SetText(text); StatusText.Text = L("Copied"); }
+        catch (System.Runtime.InteropServices.ExternalException) { StatusText.Text = L("Could not copy capture"); }
     }
 
     private void Search_Click(object sender, RoutedEventArgs e)
     {
-        var text = _result?.Text?.Trim();
+        var text = ActionText().Trim();
         if (string.IsNullOrWhiteSpace(text)) return;
         var query = text.Length > 500 ? text[..500] : text;
         Process.Start(new ProcessStartInfo($"https://www.bing.com/search?q={Uri.EscapeDataString(query)}") { UseShellExecute = true });
@@ -124,19 +361,20 @@ public partial class RecognitionControl : UserControl
 
     private void Open_Click(object sender, RoutedEventArgs e)
     {
-        if (TryGetWebUri(_result, out var uri))
+        if (TryGetWebUri(ActionText(), out var uri))
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
     }
 
-    private static bool TryGetWebUri(RecognitionResult? result, out Uri uri)
+    private string ActionText() => ResultBox.SelectionLength > 0 ? ResultBox.SelectedText : ResultBox.Text;
+
+    private static bool TryGetWebUri(string text, out Uri uri)
     {
         uri = null!;
-        var candidates = new[] { result?.BarcodeText, result?.Text };
-        foreach (var candidate in candidates)
+        foreach (var line in text.AsSpan().EnumerateLines())
         {
-            if (string.IsNullOrWhiteSpace(candidate)) continue;
-            var firstLine = candidate.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim();
-            if (Uri.TryCreate(firstLine, UriKind.Absolute, out var parsed) && parsed.Scheme is "http" or "https")
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith("http", StringComparison.OrdinalIgnoreCase) &&
+                Uri.TryCreate(trimmed.ToString(), UriKind.Absolute, out var parsed) && parsed.Scheme is "http" or "https")
             {
                 uri = parsed;
                 return true;
@@ -156,6 +394,7 @@ public partial class RecognitionControl : UserControl
         if (!_loaded) return;
         var settings = SettingsService.Load();
         settings.OcrLanguage = LanguageBox.SelectedValue as string ?? "eng";
-        SettingsService.Save(settings);
+        if (!PrivateMode && settings.OcrLanguage != "numbers") SettingsService.Save(settings);
+        _ = ScanAsync();
     }
 }

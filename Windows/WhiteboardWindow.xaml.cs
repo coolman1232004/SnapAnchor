@@ -44,7 +44,7 @@ public partial class WhiteboardWindow : Window
         Editor.IsEnabled = false;
         try
         {
-            Clipboard.SetImage(args.FlattenedImage);
+            ClipboardWriter.SetImage(args.FlattenedImage);
             await HistoryService.AddAsync(args.FlattenedImage, new Int32Rect(0, 0, args.FlattenedImage.PixelWidth, args.FlattenedImage.PixelHeight), args.BaseImage, "Whiteboard");
             Close();
         }

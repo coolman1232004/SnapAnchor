@@ -76,6 +76,15 @@ public partial class MainWindow : Window
         if (!layoutPreview) _desktopTimer.Start();
         _navigationReady = true;
         WorkspaceNavigation.IsChecked = true;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
+                && PageHost.Content is HistoryView history)
+            {
+                history.FocusSearch();
+                e.Handled = true;
+            }
+        };
         Activated += (_, _) => { if (_page is "workspace" or "history") _historyView?.Refresh(); };
     }
 
@@ -353,6 +362,7 @@ public partial class MainWindow : Window
         CaptureActions.Visibility = page == "settings" ? Visibility.Collapsed : Visibility.Visible;
         UpdateHeadingLayout();
         PageTitle.Text = L(page switch { "pins" => "Pins", "history" => "Capture history", "settings" => "Settings", _ => "Workspace" });
+        PageDescription.Visibility = page == "workspace" ? Visibility.Collapsed : Visibility.Visible;
         PageDescription.Text = L(page switch
         {
             "pins" => "Manage the images pinned to your desktop.",
@@ -376,6 +386,7 @@ public partial class MainWindow : Window
             {
                 _historyView = new HistoryView();
                 _historyView.RepeatLastRequested += (_, _) => RepeatLastRegion();
+                _historyView.ViewAllRequested += (_, _) => HistoryNavigation.IsChecked = true;
             }
             _historyView.ConfigureWorkspace(page == "workspace");
             PageHost.Content = _historyView;
@@ -396,6 +407,8 @@ public partial class MainWindow : Window
         CaptureActions.Margin = inline ? new Thickness(0, 2, 0, 16) : new Thickness(0, 0, 0, 16);
         PageHeading.MaxWidth = inline ? Math.Max(180, PageLayout.ActualWidth - Math.Max(420, CaptureActions.DesiredSize.Width) - 20) : double.PositiveInfinity;
     }
+    private void PrivateCapture_Click(object sender, RoutedEventArgs e) => StartCapture(CaptureCompletionMode.Private);
+    private void ContinuousCapture_Click(object sender, RoutedEventArgs e) => StartCapture(CaptureCompletionMode.Continuous);
     private void ActiveWindow_Click(object sender, RoutedEventArgs e) => CaptureActiveWindow();
     private void FullScreen_Click(object sender, RoutedEventArgs e) => CaptureFullScreen();
     private void CustomCapture_Click(object sender, RoutedEventArgs e) => OpenCustomCapture();
@@ -437,10 +450,24 @@ public partial class MainWindow : Window
                 ShowError("No previous region", "Capture a region first, then repeat-last-region will become available.");
                 return;
             }
+            var desktop = DisplayTopologyService.VirtualBoundsPixels();
+            if (!HistoryService.CanRepeat(region, HistoryService.DisplayLayout(), desktop.Width, desktop.Height))
+            {
+                ShowError("Repeat capture failed", L("The display layout changed. Select the region again."));
+                StartCapture();
+                return;
+            }
+            if (IsVisible) { Hide(); await Task.Delay(100); }
+            CaptureFeedback.Dismiss();
             var fullScreen = CaptureService.CaptureVirtualScreen();
+            if (!HistoryService.CanRepeat(region, HistoryService.DisplayLayout(), fullScreen.PixelWidth, fullScreen.PixelHeight))
+            {
+                StartCapture();
+                return;
+            }
             var rect = new Int32Rect(region.X, region.Y, region.Width, region.Height);
             var image = CaptureService.Crop(fullScreen, rect);
-            Clipboard.SetImage(image);
+            ClipboardWriter.SetImage(image);
             await HistoryService.AddAsync(image, rect, fullScreen, "Copied");
             System.Media.SystemSounds.Asterisk.Play();
         }
@@ -511,7 +538,16 @@ public partial class MainWindow : Window
         try
         {
             if (IsVisible) Hide();
+            CaptureFeedback.Dismiss();
             var overlay = new CaptureOverlayWindow(CaptureService.CaptureVirtualScreen(options?.IncludeCursor == true), completionMode, options);
+            if (completionMode == CaptureCompletionMode.Continuous)
+                overlay.Closed += async (_, _) =>
+                {
+                    if (!overlay.ContinueRequested) return;
+                    await Task.Delay(250);
+                    if (!Dispatcher.HasShutdownStarted && !Application.Current.Windows.OfType<CaptureOverlayWindow>().Any())
+                        StartCapture(CaptureCompletionMode.Continuous);
+                };
             overlay.Show();
             overlay.Activate();
         }
@@ -554,7 +590,7 @@ public partial class MainWindow : Window
                 Math.Max(1, (int)Math.Round(detected.Bounds.Height)));
             var fullScreen = CaptureService.CaptureVirtualScreen();
             var image = CaptureService.Crop(fullScreen, region);
-            Clipboard.SetImage(image);
+            ClipboardWriter.SetImage(image);
             var record = await HistoryService.AddAsync(image, region, fullScreen, "Window");
             new PinnedImageWindow(image, startEditing: true, historyRecordId: record.Id).Show();
         }
@@ -592,9 +628,25 @@ public partial class MainWindow : Window
             ContextMenuStrip = new Forms.ContextMenuStrip()
         };
         RefreshTrayMenu();
-        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowDashboard);
+        _trayIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left) Dispatcher.BeginInvoke(ShowQuickPanel);
+        };
+        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(() => { _quickPanel?.Close(); ShowDashboard(); });
         _trayIcon.BalloonTipClicked += (_, _) => Dispatcher.BeginInvoke(() => _ = RunAvailableUpdateAsync());
         MaybeShowWelcomeTip();
+    }
+
+    private QuickPanel? _quickPanel;
+    private void ShowQuickPanel()
+    {
+        if (_quickPanel is { IsVisible: true }) { _quickPanel.Close(); return; }
+        var panel = _quickPanel = new QuickPanel();
+        panel.Closed += (_, _) => _quickPanel = null;
+        panel.CaptureRequested += () => StartCapture();
+        panel.WorkspaceRequested += ShowDashboard;
+        panel.Show();
+        panel.Activate();
     }
 
     private void MaybeShowWelcomeTip()
@@ -621,7 +673,7 @@ public partial class MainWindow : Window
             if (IsVisible) Hide();
             var fullScreen = CaptureService.CaptureVirtualScreen();
             var region = new Int32Rect(0, 0, fullScreen.PixelWidth, fullScreen.PixelHeight);
-            Clipboard.SetImage(fullScreen);
+            ClipboardWriter.SetImage(fullScreen);
             var record = await HistoryService.AddAsync(fullScreen, region, fullScreen, "Full screen");
             new PinnedImageWindow(fullScreen, startEditing: true, historyRecordId: record.Id).Show();
         }
@@ -648,6 +700,8 @@ public partial class MainWindow : Window
         }
         // Capture — matches README quick-start actions
         menu.Items.Add($"{L("Capture region")} ({_captureHotkey.DisplayName})", null, (_, _) => Dispatcher.Invoke(() => StartCapture()));
+        menu.Items.Add(L("Private capture"), null, (_, _) => Dispatcher.Invoke(() => StartCapture(CaptureCompletionMode.Private)));
+        menu.Items.Add(L("Continuous capture"), null, (_, _) => Dispatcher.Invoke(() => StartCapture(CaptureCompletionMode.Continuous)));
         menu.Items.Add($"{L("Capture and copy")} ({_captureAndCopyHotkey.DisplayName})", null, (_, _) => Dispatcher.Invoke(() => StartCapture(CaptureCompletionMode.CopyOnSelection)));
         menu.Items.Add(L("Capture active window"), null, (_, _) => Dispatcher.Invoke(CaptureActiveWindow));
         menu.Items.Add(L("Capture full screen"), null, (_, _) => Dispatcher.Invoke(CaptureFullScreen));

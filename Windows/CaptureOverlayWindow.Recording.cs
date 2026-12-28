@@ -21,7 +21,7 @@ public partial class CaptureOverlayWindow
 
     private async Task RunRecordingAsync()
     {
-        if (_recordingRunning || !EnsureSelection()) return;
+        if (IsPrivate || _recordingRunning || !EnsureSelection()) return;
         _recordingRunning = true;
         _recordingPaused = false;
         RecordingPauseIcon.Visibility = Visibility.Visible;

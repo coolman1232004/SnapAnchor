@@ -41,6 +41,7 @@ internal sealed class CaptureHistoryState
 
 internal sealed class CaptureRegion
 {
+    public string? Layout { get; set; }
     public int X { get; set; }
     public int Y { get; set; }
     public int Width { get; set; }

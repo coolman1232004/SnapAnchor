@@ -31,6 +31,18 @@ internal static class WorkspaceUiSmoke
                 var record = HistoryService.Add(Sample(index), sourceKind: "Capture");
                 HistoryService.UpdateMetadata(record.Id, title: $"Design reference {index + 1}", tags: [index == 0 ? "needle" : "design"], favorite: index == 0);
             }
+            var panel = new QuickPanel { ShowActivated = false, Opacity = 0 };
+            try
+            {
+                panel.Show();
+                var recent = (StackPanel)panel.FindName("Recent");
+                for (var i = 0; i < 100 && recent.Children.Count != 4; i++) Pump(Task.Delay(30));
+                Require(recent.Children.Count == 4, "Tray panel loads four recent captures.");
+                panel.UpdateLayout();
+                var content = (FrameworkElement)panel.Content;
+                CaptureUsabilitySmoke.Render(content, "tray-recent", content.RenderSize);
+            }
+            finally { panel.Close(); }
             window = new MainWindow(layoutPreview: true);
             var host = (ContentControl)window.FindName("PageHost");
             var history = host.Content as HistoryView ?? throw new InvalidOperationException("Workspace must show the real history view.");
@@ -42,8 +54,26 @@ internal static class WorkspaceUiSmoke
             Require(((StackPanel)history.FindName("SelectedActions")).IsEnabled, "A selected capture enables shared actions.");
             Require(((TextBlock)history.FindName("SearchHint")).Visibility == Visibility.Visible, "An empty search field shows its purpose.");
             Render(window, "workspace-light", new Size(1100, 730));
+            list.SelectedItems.Add(list.Items[1]);
+            Require(((Button)history.FindName("CombineButton")).Visibility == Visibility.Visible, "Multi-selection offers compare and join.");
+            Render(window, "workspace-multiple", new Size(1100, 730));
+            list.SelectedItems.Remove(list.Items[1]);
 
-            ((RadioButton)window.FindName("HistoryNavigation")).IsChecked = true;
+            Require(((Button)history.FindName("LibraryOptions")).Visibility == Visibility.Collapsed, "Library management stays out of recent captures.");
+            var search = (TextBox)history.FindName("SearchBox");
+            search.Text = "Design reference";
+            Pump(history.ReloadAsync(true));
+            Require(list.Items.Count == 9 && ((TextBlock)history.FindName("RecentHeading")).Visibility == Visibility.Collapsed,
+                "A workspace search includes older captures beyond the recent six.");
+            ((Button)history.FindName("ClearSearch")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump(history.ReloadAsync(true));
+            Require(search.Text == "" && list.Items.Count == 6, "Clearing search returns to the recent six.");
+            search.Text = "needle";
+            ((Button)history.FindName("ViewAllButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump(history.ReloadAsync(true));
+            Require(search.Text == "needle" && list.Items.Count == 1 && ((RadioButton)window.FindName("HistoryNavigation")).IsChecked == true,
+                "View all preserves the search when moving to the library.");
+            search.Clear();
             Pump(history.ReloadAsync(true));
             Require(ReferenceEquals(host.Content, history) && list.Items.Count == 9, "History reuses the view and shows the full library.");
             ((TextBox)history.FindName("SearchBox")).Text = "needle";
@@ -77,6 +107,14 @@ internal static class WorkspaceUiSmoke
             var tabs = (TabControl)preferences.FindName("Tabs");
             Require(tabs.Items.Count == 10 && tabs.TabStripPlacement == Dock.Left, "All existing settings categories remain accessible in a sidebar.");
             Require(!preferences.HasUnsavedChanges, "Opening settings does not create unsaved changes.");
+            var find = (TextBox)preferences.FindName("FindSetting");
+            find.Text = "full desktop";
+            Layout(window, new Size(900, 650));
+            Require(tabs.SelectedIndex == 5 && tabs.Items.OfType<TabItem>().Count(t => t.Visibility == Visibility.Visible) == 1,
+                "Settings search finds the privacy switch.");
+            Render(window, "settings-privacy", new Size(900, 650));
+            find.Clear();
+            Require(tabs.Items.OfType<TabItem>().All(t => t.Visibility == Visibility.Visible), "Clearing search restores every category.");
             foreach (var size in new[] { new Size(1100, 730), new Size(900, 650), new Size(700, 520) })
             {
                 for (var tab = 0; tab < tabs.Items.Count; tab++)
@@ -86,24 +124,49 @@ internal static class WorkspaceUiSmoke
                     Layout(window, size);
                     var scroll = (ScrollViewer)((TabItem)tabs.SelectedItem).Content;
                     Require(scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled, "Settings must reflow instead of using horizontal scrolling.");
+                    foreach (var box in VisualDescendants(scroll).OfType<TextBox>().Where(box => box.IsVisible && box.ActualHeight > 0))
+                    {
+                        box.ApplyTemplate();
+                        var contentHost = box.Template.FindName("PART_ContentHost", box) as ScrollViewer;
+                        var minimum = box.FontSize * box.FontFamily.LineSpacing + box.Padding.Top + box.Padding.Bottom;
+                        Require(contentHost is not null && contentHost.ActualHeight >= minimum - 1,
+                            $"Settings text must fit without clipping: {box.Name}, host={contentHost?.ActualHeight:N1}, required={minimum:N1} at {size.Width}px.");
+                    }
                     if (tab == 1)
                     {
                         var field = (ColorField)preferences.FindName("BorderColorBox");
                         var bounds = field.TransformToAncestor(scroll).TransformBounds(new Rect(field.RenderSize));
                         Require(bounds.Right <= scroll.ActualWidth + 1, $"Color picker fits at {size.Width}px.");
+                        var valueBox = (TextBox)field.FindName("ValueBox");
+                        var textWidth = new FormattedText(valueBox.Text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                            new Typeface(valueBox.FontFamily, valueBox.FontStyle, valueBox.FontWeight, valueBox.FontStretch), valueBox.FontSize, Brushes.Black, 1).WidthIncludingTrailingWhitespace;
+                        Require(valueBox.ActualWidth >= textWidth + valueBox.Padding.Left + valueBox.Padding.Right + 2,
+                            $"The complete color value remains visible at {size.Width}px: width={valueBox.ActualWidth:N1}, text={textWidth:N1}.");
                     }
                 }
             }
             Require(!preferences.HasUnsavedChanges, "Browsing settings categories does not create unsaved changes.");
             tabs.SelectedIndex = 0;
             Render(window, "settings-light", new Size(1100, 730));
+            tabs.SelectedIndex = 1;
+            foreach (var scale in new[] { 1.0, 1.25, 1.5, 2.0 })
+                Render(window, $"settings-capture-{scale * 100:N0}", new Size(1100, 730), scale);
             tabs.SelectedIndex = 2;
             Render(window, "settings-toolbar", new Size(900, 650));
+            Require(Grid.GetColumn((StackPanel)preferences.FindName("CaptureToolbarSettingsPanel")) == 2, "Both lists fit side by side at 900px.");
+            ((CheckBox)preferences.FindName("ShowAllCaptureToolsBox")).IsChecked = true;
             var appearance = (ComboBox)preferences.FindName("AppearanceBox");
             Require(appearance.FontWeight == FontWeights.Normal, "Selecting a settings category does not make its whole form bold.");
             appearance.SelectedValue = "Dark";
             Require(preferences.HasUnsavedChanges, "Editing settings marks the draft as changed.");
             Require(SettingsService.Load().AppearanceMode == "System", "Draft changes are not saved early.");
+            var copyKey = (ComboBox)preferences.FindName("CopyHotkeyBox");
+            var previousKey = copyKey.SelectedValue;
+            copyKey.SelectedValue = ((ComboBox)preferences.FindName("CaptureHotkeyBox")).SelectedValue;
+            var warning = (TextBlock)preferences.FindName("HotkeyWarning");
+            Require(warning.Visibility == Visibility.Visible, "Duplicate shortcuts are flagged immediately.");
+            copyKey.SelectedValue = previousKey;
+            Require(warning.Visibility == Visibility.Collapsed, "Restoring a unique shortcut clears the warning.");
             var save = Descendants(preferences).OfType<Button>().Single(button => button.Content as string == "Save changes");
             save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(SettingsService.Load().AppearanceMode == "Dark", "Explicit save persists the theme.");
@@ -111,6 +174,11 @@ internal static class WorkspaceUiSmoke
             Require(window.Background is SolidColorBrush brush && brush.Color == Color.FromRgb(32, 33, 36), "Theme changes update the existing window.");
             Require(list.Foreground is SolidColorBrush ink && ink.Color == Color.FromRgb(244, 244, 245), "Gallery titles remain readable in dark mode.");
             var overlay = new CaptureOverlayWindow(Sample(0));
+            Require(SettingsService.Load().ShowAllCaptureTools &&
+                ((Button)overlay.FindName("MoreCaptureToolsButton")).Visibility == Visibility.Collapsed &&
+                ((Panel)overlay.FindName("CaptureAnnotationToolPanel")).Children.OfType<Button>()
+                    .Where(b => b.Visibility == Visibility.Visible).Select(b => (string)b.Tag).SequenceEqual(AnnotationToolbarCatalog.DefaultEnabled),
+                "Saving the full toolbar preference restores all configured tools.");
             var editor = (AnnotationEditorControl)overlay.FindName("CaptureInlineEditor");
             Require(((SolidColorBrush)editor.FindResource("ToolbarSurfaceBrush")).Color == Color.FromRgb(43, 44, 48), "Capture and annotation toolbars share the dark theme.");
             ApplicationThemeService.Apply("Light");
@@ -136,10 +204,22 @@ internal static class WorkspaceUiSmoke
                 LocalizationService.Configure(language);
                 window = new MainWindow(layoutPreview: true);
                 host = (ContentControl)window.FindName("PageHost");
+                if (language == LocalizationService.TraditionalChinese)
+                {
+                    Pump(((HistoryView)host.Content).ReloadAsync(true));
+                    Render(window, "workspace-zh-hant", new Size(900, 650));
+                }
                 window.ShowPage("settings");
                 preferences = (PreferencesView)host.Content;
                 tabs = (TabControl)preferences.FindName("Tabs");
                 for (var tab = 0; tab < tabs.Items.Count; tab++) { tabs.SelectedIndex = tab; Layout(window, new Size(900, 650)); }
+                if (language == LocalizationService.TraditionalChinese)
+                {
+                    tabs.SelectedIndex = 1;
+                    Render(window, "settings-capture-zh-hant", new Size(1100, 730));
+                    tabs.SelectedIndex = 2;
+                    Render(window, "settings-toolbar-zh-hant", new Size(900, 650));
+                }
                 tabs.SelectedIndex = 0;
                 Render(window, language == LocalizationService.TraditionalChinese ? "settings-zh-hant" : language == LocalizationService.SimplifiedChinese ? "settings-zh-hans" : "settings-dark", new Size(900, 650));
             }
@@ -172,6 +252,7 @@ internal static class WorkspaceUiSmoke
         Layout(window, size);
         var image = new RenderTargetBitmap((int)(size.Width * scale), (int)(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         image.Render((Visual)window.Content); image.Freeze();
+        CaptureUsabilitySmoke.RequireRendered(image);
         Directory.CreateDirectory(output);
         CaptureService.SavePng(image, Path.Combine(output, name + ".png"));
     }

@@ -10,11 +10,23 @@ namespace SnapAnchor.Controls;
 
 public partial class AnnotationEditorControl
 {
+    internal event EventHandler? HistoryChanged;
+    internal bool CanUndo => _undo.Count != 0 || !string.IsNullOrWhiteSpace(_textEditor?.Text);
+    internal bool CanRedo => _redo.Count != 0 && string.IsNullOrWhiteSpace(_textEditor?.Text);
+
+    private void UpdateHistoryButtons()
+    {
+        UndoToolButton.IsEnabled = CanUndo;
+        RedoToolButton.IsEnabled = CanRedo;
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void PushUndo()
     {
         _undo.Push(Clone(_items));
         TrimUndo(_undo);
         _redo.Clear();
+        UpdateHistoryButtons();
     }
 
     private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
@@ -27,6 +39,7 @@ public partial class AnnotationEditorControl
         _redo.Push(Clone(_items));
         TrimUndo(_redo);
         _items = _undo.Pop();
+        UpdateHistoryButtons();
         _selectedId = null;
         RenderAnnotations();
     }
@@ -38,6 +51,7 @@ public partial class AnnotationEditorControl
         _undo.Push(Clone(_items));
         TrimUndo(_undo);
         _items = _redo.Pop();
+        UpdateHistoryButtons();
         _selectedId = null;
         RenderAnnotations();
     }
@@ -97,7 +111,8 @@ public partial class AnnotationEditorControl
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
         var image = Flatten();
-        Clipboard.SetImage(image);
+        try { ClipboardWriter.SetImage(image); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "SnapAnchor"); return; }
         DocumentStored?.Invoke(new AnnotationAppliedEventArgs(_source, image, Clone(_items)));
     }
 
@@ -138,7 +153,8 @@ public partial class AnnotationEditorControl
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
         var image = Flatten();
-        Clipboard.SetImage(image);
+        try { ClipboardWriter.SetImage(image); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "SnapAnchor"); return; }
         Applied?.Invoke(new AnnotationAppliedEventArgs(_source, image, Clone(_items)));
     }
 
@@ -170,7 +186,20 @@ public partial class AnnotationEditorControl
             DeleteSelected();
             e.Handled = true;
         }
-        else if (e.Key == Key.Escape) Cancelled?.Invoke(this, EventArgs.Empty);
+        else if (e.Key == Key.Escape)
+        {
+            if (!e.IsRepeat && !DismissCaptureTool()) Cancelled?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+        }
+    }
+
+    internal bool DismissCaptureTool()
+    {
+        if (!_allowToolToggleOff || _tool == "None") return false;
+        CommitTextEditor();
+        DeactivateTool();
+        Focus();
+        return true;
     }
 
     private bool TrySelectToolFromKey(Key key)

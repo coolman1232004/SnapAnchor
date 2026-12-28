@@ -474,7 +474,18 @@ public partial class AnnotationEditorControl
             BorderThickness = new Thickness(Math.Max(1, item.Thickness / 2)),
             Tag = item.Id
         };
-        ApplyEffectClip(border, item);
+        if (item.EffectShape == "Ellipse")
+        {
+            var circular = new Shapes.Ellipse
+            {
+                Fill = new ImageBrush(crop) { Stretch = Stretch.Fill },
+                Stroke = border.BorderBrush,
+                StrokeThickness = Math.Max(1, item.Thickness / 2),
+                Tag = item.Id
+            };
+            Place(circular, item);
+            return circular;
+        }
         Place(border, item);
         return border;
     }

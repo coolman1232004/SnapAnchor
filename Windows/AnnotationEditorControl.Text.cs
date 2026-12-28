@@ -48,6 +48,7 @@ public partial class AnnotationEditorControl
         ApplyTextEditorStyle();
         SpellCheck.SetIsEnabled(_textEditor, false);
         _textEditor.KeyDown += TextEditor_KeyDown;
+        _textEditor.TextChanged += (_, _) => UpdateHistoryButtons();
 
         _textEditorFrame = new Grid
         {
@@ -222,6 +223,7 @@ public partial class AnnotationEditorControl
         if (editor is null) return;
         var frame = _textEditorFrame;
         _textEditor = null;
+        UpdateHistoryButtons();
         _textEditorFrame = null;
         _textBoxDragging = false;
         if (Mouse.Captured == Surface) Surface.ReleaseMouseCapture();
@@ -277,6 +279,7 @@ public partial class AnnotationEditorControl
         _textBoxDragging = false;
         if (Mouse.Captured == Surface) Surface.ReleaseMouseCapture();
         _textEditor = null;
+        UpdateHistoryButtons();
         _textEditorFrame = null;
         _editingTextId = null;
         RenderAnnotations();

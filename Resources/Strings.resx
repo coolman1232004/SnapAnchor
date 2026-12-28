@@ -1615,4 +1615,134 @@ You can review the local diagnostic log in Preferences &gt; About.</value></data
   <data name="More capture actions" xml:space="preserve">
     <value>More capture actions</value>
   </data>
+  <data name="Drag to move toolbar" xml:space="preserve">
+    <value>Drag to move toolbar</value>
+  </data>
+  <data name="Copy selected text (Ctrl+C)" xml:space="preserve">
+    <value>Copy selected text (Ctrl+C)</value>
+  </data>
+  <data name="Copy all recognized text (Ctrl+Shift+C)" xml:space="preserve">
+    <value>Copy all recognized text (Ctrl+Shift+C)</value>
+  </data>
+  <data name="Copy all" xml:space="preserve">
+    <value>Copy all</value>
+  </data>
+  <data name="Edit recognized text" xml:space="preserve">
+    <value>Edit recognized text</value>
+  </data>
+  <data name="Clear text selection (Esc)" xml:space="preserve">
+    <value>Clear text selection (Esc)</value>
+  </data>
+  <data name="Select, correct and copy text. Recognition stays on this computer." xml:space="preserve">
+    <value>Select, correct and copy text. Recognition stays on this computer.</value>
+  </data>
+  <data name="Recognition language" xml:space="preserve">
+    <value>Recognition language</value>
+  </data>
+  <data name="Recognized text" xml:space="preserve">
+    <value>Recognized text</value>
+  </data>
+  <data name="Copy selected text, or all text when nothing is selected" xml:space="preserve">
+    <value>Copy selected text, or all text when nothing is selected</value>
+  </data>
+  <data name="Search text" xml:space="preserve">
+    <value>Search text</value>
+  </data>
+  <data name="Open link" xml:space="preserve">
+    <value>Open link</value>
+  </data>
+  <data name="Recent captures" xml:space="preserve"><value>Recent captures</value></data>
+  <data name="View all" xml:space="preserve"><value>View all</value></data>
+  <data name="Clear search" xml:space="preserve"><value>Clear search</value></data>
+  <data name="Copy (Ctrl+C)" xml:space="preserve"><value>Copy (Ctrl+C)</value></data>
+  <data name="Save as image (Ctrl+S)" xml:space="preserve"><value>Save as image (Ctrl+S)</value></data>
+  <data name="Could not copy capture" xml:space="preserve"><value>Could not copy capture</value></data>
+  <data name="Drag to capture · Esc to cancel" xml:space="preserve"><value>Drag to capture · Esc to cancel</value></data>
+  <data name="Show all enabled tools on the capture bar" xml:space="preserve"><value>Show all enabled tools on the capture bar</value></data>
+  <data name="The compact bar keeps extra tools under More (…). Move your favourites up to keep them visible." xml:space="preserve"><value>The compact bar keeps extra tools under More (…). Move your favourites up to keep them visible.</value></data>
+  <data name="Drawing tools for screenshots." xml:space="preserve"><value>Drawing tools for screenshots.</value></data>
+  <data name="Actions for the finished capture." xml:space="preserve"><value>Actions for the finished capture.</value></data>
+  <data name="Startup and background" xml:space="preserve"><value>Startup and background</value></data>
+  <data name="Selection appearance" xml:space="preserve"><value>Selection appearance</value></data>
+  <data name="On-screen guides" xml:space="preserve"><value>On-screen guides</value></data>
+  <data name="Image quality" xml:space="preserve"><value>Image quality</value></data>
+  <data name="Privacy and exclusions" xml:space="preserve"><value>Privacy and exclusions</value></data>
+  <data name="Pin options" xml:space="preserve"><value>Pin options</value></data>
+  <data name="Annotate" xml:space="preserve"><value>Annotate</value></data>
+  <data name="Colour palette" xml:space="preserve"><value>Colour palette</value></data>
+  <data name="Custom colour…" xml:space="preserve"><value>Custom colour…</value></data>
+  <data name="Private" xml:space="preserve"><value>Private</value></data>
+  <data name="Continuous" xml:space="preserve"><value>Continuous</value></data>
+  <data name="Private capture" xml:space="preserve"><value>Private capture</value></data>
+  <data name="Continuous capture" xml:space="preserve"><value>Continuous capture</value></data>
+  <data name="No capture history or auto-save" xml:space="preserve"><value>No capture history or auto-save</value></data>
+  <data name="Copy, save or pin to continue. Esc stops." xml:space="preserve"><value>Copy, save or pin to continue. Esc stops.</value></data>
+  <data name="Keep a full desktop image with each region capture" xml:space="preserve"><value>Keep a full desktop image with each region capture</value></data>
+  <data name="Off by default. Existing images are kept. Private capture skips history and auto-save." xml:space="preserve"><value>Off by default. Existing images are kept. Private capture skips history and auto-save.</value></data>
+  <data name="Copy table" xml:space="preserve"><value>Copy table</value></data>
+  <data name="Copy original OCR cells for a spreadsheet" xml:space="preserve"><value>Copy original OCR cells for a spreadsheet</value></data>
+  <data name="Review masks" xml:space="preserve"><value>Review masks</value></data>
+  <data name="Copy masked image" xml:space="preserve"><value>Copy masked image</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="No table found" xml:space="preserve"><value>No table found</value></data>
+  <data name="Search settings" xml:space="preserve"><value>Search settings</value></data>
+  <data name="Restore defaults" xml:space="preserve"><value>Restore defaults</value></data>
+  <data name="No settings found" xml:space="preserve"><value>No settings found</value></data>
+  <data name="Reset preferences? Save changes to apply. History limits, groups and exclusions are preserved." xml:space="preserve"><value>Reset preferences? Save changes to apply. History limits, groups and exclusions are preserved.</value></data>
+  <data name="Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="Compare side by side" xml:space="preserve"><value>Compare side by side</value></data>
+  <data name="Join vertically" xml:space="preserve"><value>Join vertically</value></data>
+  <data name="Join horizontally" xml:space="preserve"><value>Join horizontally</value></data>
+  <data name="Reverse order" xml:space="preserve"><value>Reverse order</value></data>
+  <data name="Compare selected pins" xml:space="preserve"><value>Compare selected pins</value></data>
+  <data name="Compare / join" xml:space="preserve"><value>Compare / join</value></data>
+  <data name="Ctrl-click images to compare or join them" xml:space="preserve"><value>Ctrl-click images to compare or join them</value></data>
+  <data name="Fit" xml:space="preserve"><value>Fit</value></data>
+  <data name="{0} selected" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="Choose still images totalling at most 40 megapixels." xml:space="preserve"><value>Choose still images totalling at most 40 megapixels.</value></data>
+  <data name="Combined image too large. Select fewer images." xml:space="preserve"><value>Combined image too large. Select fewer images.</value></data>
+  <data name="Show a notification after copying or saving" xml:space="preserve"><value>Show a notification after copying or saving</value></data>
+  <data name="Undo" xml:space="preserve"><value>Undo</value></data>
+  <data name="Drag to cover private details. No masks yet." xml:space="preserve"><value>Drag to cover private details. No masks yet.</value></data>
+  <data name="Check for missed details. Drag to add a mask. Copying leaves the original unchanged." xml:space="preserve"><value>Check for missed details. Drag to add a mask. Copying leaves the original unchanged.</value></data>
+  <data name="{0} changed pixels" xml:space="preserve"><value>{0} changed pixels</value></data>
+  <data name="Alignment" xml:space="preserve"><value>Alignment</value></data>
+  <data name="Amber marks need review" xml:space="preserve"><value>Amber marks need review</value></data>
+  <data name="Background" xml:space="preserve"><value>Background</value></data>
+  <data name="Center" xml:space="preserve"><value>Center</value></data>
+  <data name="Check the inferred cells before copying." xml:space="preserve"><value>Check the inferred cells before copying.</value></data>
+  <data name="Choose a different shortcut. {0} is assigned twice." xml:space="preserve"><value>Choose a different shortcut. {0} is assigned twice.</value></data>
+  <data name="Clean line breaks" xml:space="preserve"><value>Clean line breaks</value></data>
+  <data name="Clipboard is busy. Close the other clipboard app and try again." xml:space="preserve"><value>Clipboard is busy. Close the other clipboard app and try again.</value></data>
+  <data name="Corners" xml:space="preserve"><value>Corners</value></data>
+  <data name="Drag to reorder images" xml:space="preserve"><value>Drag to reorder images</value></data>
+  <data name="Edit table" xml:space="preserve"><value>Edit table</value></data>
+  <data name="Enlarge for annotation" xml:space="preserve"><value>Enlarge for annotation</value></data>
+  <data name="Grid collage" xml:space="preserve"><value>Grid collage</value></data>
+  <data name="Highlight changes" xml:space="preserve"><value>Highlight changes</value></data>
+  <data name="Ice blue" xml:space="preserve"><value>Ice blue</value></data>
+  <data name="LibreTranslate server" xml:space="preserve"><value>LibreTranslate server</value></data>
+  <data name="Numbers" xml:space="preserve"><value>Numbers</value></data>
+  <data name="Opacity" xml:space="preserve"><value>Opacity</value></data>
+  <data name="Optional API key" xml:space="preserve"><value>Optional API key</value></data>
+  <data name="Padding" xml:space="preserve"><value>Padding</value></data>
+  <data name="Requires a running server. Only the text below is sent when you translate." xml:space="preserve"><value>Requires a running server. Only the text below is sent when you translate.</value></data>
+  <data name="Retry blank frames and device errors with DXGI" xml:space="preserve"><value>Retry blank frames and device errors with DXGI</value></data>
+  <data name="Review cells before copying to a spreadsheet" xml:space="preserve"><value>Review cells before copying to a spreadsheet</value></data>
+  <data name="Save masked PNG" xml:space="preserve"><value>Save masked PNG</value></data>
+  <data name="Send the displayed text and any API key to {0}?" xml:space="preserve"><value>Send the displayed text and any API key to {0}?</value></data>
+  <data name="Slate" xml:space="preserve"><value>Slate</value></data>
+  <data name="Spacing" xml:space="preserve"><value>Spacing</value></data>
+  <data name="Style" xml:space="preserve"><value>Style</value></data>
+  <data name="The display layout changed. Select the region again." xml:space="preserve"><value>The display layout changed. Select the region again.</value></data>
+  <data name="Translate" xml:space="preserve"><value>Translate</value></data>
+  <data name="Translate into" xml:space="preserve"><value>Translate into</value></data>
+  <data name="Translate text" xml:space="preserve"><value>Translate text</value></data>
+  <data name="Trim white edges" xml:space="preserve"><value>Trim white edges</value></data>
+  <data name="Try Desktop Duplication if a frame is blank or the display device changes." xml:space="preserve"><value>Try Desktop Duplication if a frame is blank or the display device changes.</value></data>
+  <data name="Use a loopback IP or HTTPS. Private capture accepts only a loopback IP." xml:space="preserve"><value>Use a loopback IP or HTTPS. Private capture accepts only a loopback IP.</value></data>
+  <data name="White" xml:space="preserve"><value>White</value></data>
+  <data name="Ctrl + wheel" xml:space="preserve"><value>Ctrl + wheel</value></data>
+  <data name="Quick actions" xml:space="preserve"><value>Quick actions</value></data>
+  <data name="Hold Ctrl and scroll to enlarge for annotation" xml:space="preserve"><value>Hold Ctrl and scroll to enlarge for annotation</value></data>
 </root>

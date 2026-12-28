@@ -1615,4 +1615,134 @@
   <data name="More capture actions" xml:space="preserve">
     <value>更多截图操作</value>
   </data>
+  <data name="Drag to move toolbar" xml:space="preserve">
+    <value>拖动以移动工具栏</value>
+  </data>
+  <data name="Copy selected text (Ctrl+C)" xml:space="preserve">
+    <value>复制选中文字 (Ctrl+C)</value>
+  </data>
+  <data name="Copy all recognized text (Ctrl+Shift+C)" xml:space="preserve">
+    <value>复制全部识别文字 (Ctrl+Shift+C)</value>
+  </data>
+  <data name="Copy all" xml:space="preserve">
+    <value>全部复制</value>
+  </data>
+  <data name="Edit recognized text" xml:space="preserve">
+    <value>编辑识别文字</value>
+  </data>
+  <data name="Clear text selection (Esc)" xml:space="preserve">
+    <value>清除文字选择 (Esc)</value>
+  </data>
+  <data name="Select, correct and copy text. Recognition stays on this computer." xml:space="preserve">
+    <value>选择、修正并复制文字。识别全程在此电脑进行。</value>
+  </data>
+  <data name="Recognition language" xml:space="preserve">
+    <value>识别语言</value>
+  </data>
+  <data name="Recognized text" xml:space="preserve">
+    <value>识别文字</value>
+  </data>
+  <data name="Copy selected text, or all text when nothing is selected" xml:space="preserve">
+    <value>复制选中文字；未选择时复制全部文字</value>
+  </data>
+  <data name="Search text" xml:space="preserve">
+    <value>搜索文字</value>
+  </data>
+  <data name="Open link" xml:space="preserve">
+    <value>打开链接</value>
+  </data>
+  <data name="Recent captures" xml:space="preserve"><value>最近截图</value></data>
+  <data name="View all" xml:space="preserve"><value>查看全部</value></data>
+  <data name="Clear search" xml:space="preserve"><value>清除搜索</value></data>
+  <data name="Copy (Ctrl+C)" xml:space="preserve"><value>复制 (Ctrl+C)</value></data>
+  <data name="Save as image (Ctrl+S)" xml:space="preserve"><value>另存为图片 (Ctrl+S)</value></data>
+  <data name="Could not copy capture" xml:space="preserve"><value>无法复制截图</value></data>
+  <data name="Drag to capture · Esc to cancel" xml:space="preserve"><value>拖动截图 · Esc 取消</value></data>
+  <data name="Show all enabled tools on the capture bar" xml:space="preserve"><value>在截图工具栏显示所有已启用的工具</value></data>
+  <data name="The compact bar keeps extra tools under More (…). Move your favourites up to keep them visible." xml:space="preserve"><value>精简工具栏将其他工具放在「更多 (…)」中。将常用工具上移可让它们直接显示。</value></data>
+  <data name="Drawing tools for screenshots." xml:space="preserve"><value>用于标注截图。</value></data>
+  <data name="Actions for the finished capture." xml:space="preserve"><value>截图完成后可用的操作。</value></data>
+  <data name="Startup and background" xml:space="preserve"><value>启动与后台运行</value></data>
+  <data name="Selection appearance" xml:space="preserve"><value>选区外观</value></data>
+  <data name="On-screen guides" xml:space="preserve"><value>屏幕辅助显示</value></data>
+  <data name="Image quality" xml:space="preserve"><value>图像质量</value></data>
+  <data name="Privacy and exclusions" xml:space="preserve"><value>隐私与排除项</value></data>
+  <data name="Pin options" xml:space="preserve"><value>贴图选项</value></data>
+  <data name="Annotate" xml:space="preserve"><value>标注</value></data>
+  <data name="Colour palette" xml:space="preserve"><value>调色板</value></data>
+  <data name="Custom colour…" xml:space="preserve"><value>自定义颜色…</value></data>
+  <data name="Private" xml:space="preserve"><value>无痕</value></data>
+  <data name="Continuous" xml:space="preserve"><value>连续</value></data>
+  <data name="Private capture" xml:space="preserve"><value>无痕截图</value></data>
+  <data name="Continuous capture" xml:space="preserve"><value>连续截图</value></data>
+  <data name="No capture history or auto-save" xml:space="preserve"><value>不存入历史记录，也不自动保存</value></data>
+  <data name="Copy, save or pin to continue. Esc stops." xml:space="preserve"><value>复制、保存或贴图后继续，按 Esc 停止。</value></data>
+  <data name="Keep a full desktop image with each region capture" xml:space="preserve"><value>区域截图时额外保存整个桌面</value></data>
+  <data name="Off by default. Existing images are kept. Private capture skips history and auto-save." xml:space="preserve"><value>默认关闭。保留已有图片。无痕截图不记录历史，也不自动保存。</value></data>
+  <data name="Copy table" xml:space="preserve"><value>复制表格</value></data>
+  <data name="Copy original OCR cells for a spreadsheet" xml:space="preserve"><value>将原始识别结果按单元格复制到电子表格</value></data>
+  <data name="Review masks" xml:space="preserve"><value>预览遮盖</value></data>
+  <data name="Copy masked image" xml:space="preserve"><value>复制遮盖后的图片</value></data>
+  <data name="Back" xml:space="preserve"><value>返回</value></data>
+  <data name="No table found" xml:space="preserve"><value>未找到表格</value></data>
+  <data name="Search settings" xml:space="preserve"><value>搜索设置</value></data>
+  <data name="Restore defaults" xml:space="preserve"><value>恢复默认设置</value></data>
+  <data name="No settings found" xml:space="preserve"><value>未找到相关设置</value></data>
+  <data name="Reset preferences? Save changes to apply. History limits, groups and exclusions are preserved." xml:space="preserve"><value>恢复默认设置？保存后生效。保留历史数量上限、分组及排除项。</value></data>
+  <data name="Preview" xml:space="preserve"><value>预览</value></data>
+  <data name="Compare side by side" xml:space="preserve"><value>并排比较</value></data>
+  <data name="Join vertically" xml:space="preserve"><value>上下拼接</value></data>
+  <data name="Join horizontally" xml:space="preserve"><value>左右拼接</value></data>
+  <data name="Reverse order" xml:space="preserve"><value>反转顺序</value></data>
+  <data name="Compare selected pins" xml:space="preserve"><value>比较选中的贴图</value></data>
+  <data name="Compare / join" xml:space="preserve"><value>比较 / 拼接</value></data>
+  <data name="Ctrl-click images to compare or join them" xml:space="preserve"><value>按住 Ctrl 点击多张图片进行比较或拼接</value></data>
+  <data name="Fit" xml:space="preserve"><value>适应窗口</value></data>
+  <data name="{0} selected" xml:space="preserve"><value>已选择 {0} 项</value></data>
+  <data name="Choose still images totalling at most 40 megapixels." xml:space="preserve"><value>请选择总计不超过 4000 万像素的静态图片。</value></data>
+  <data name="Combined image too large. Select fewer images." xml:space="preserve"><value>合并后的图片过大，请减少图片数量。</value></data>
+  <data name="Show a notification after copying or saving" xml:space="preserve"><value>复制或保存后显示通知</value></data>
+  <data name="Undo" xml:space="preserve"><value>撤销</value></data>
+  <data name="Drag to cover private details. No masks yet." xml:space="preserve"><value>尚无遮盖。拖动鼠标框选隐私信息。</value></data>
+  <data name="Check for missed details. Drag to add a mask. Copying leaves the original unchanged." xml:space="preserve"><value>请检查是否有遗漏。拖动鼠标添加遮盖。复制不会更改原图。</value></data>
+  <data name="{0} changed pixels" xml:space="preserve"><value>有 {0} 个像素不同</value></data>
+  <data name="Alignment" xml:space="preserve"><value>对齐方式</value></data>
+  <data name="Amber marks need review" xml:space="preserve"><value>请核对橙色标记</value></data>
+  <data name="Background" xml:space="preserve"><value>背景</value></data>
+  <data name="Center" xml:space="preserve"><value>居中</value></data>
+  <data name="Check the inferred cells before copying." xml:space="preserve"><value>复制前请核对识别结果，双击单元格可修改。</value></data>
+  <data name="Choose a different shortcut. {0} is assigned twice." xml:space="preserve"><value>快捷键 {0} 已重复使用，请重新选择。</value></data>
+  <data name="Clean line breaks" xml:space="preserve"><value>整理换行</value></data>
+  <data name="Clipboard is busy. Close the other clipboard app and try again." xml:space="preserve"><value>剪贴板正忙，请关闭占用剪贴板的程序再试。</value></data>
+  <data name="Corners" xml:space="preserve"><value>圆角</value></data>
+  <data name="Drag to reorder images" xml:space="preserve"><value>拖动图片调整顺序</value></data>
+  <data name="Edit table" xml:space="preserve"><value>编辑表格</value></data>
+  <data name="Enlarge for annotation" xml:space="preserve"><value>放大标注</value></data>
+  <data name="Grid collage" xml:space="preserve"><value>网格拼贴</value></data>
+  <data name="Highlight changes" xml:space="preserve"><value>标出差异</value></data>
+  <data name="Ice blue" xml:space="preserve"><value>冰蓝</value></data>
+  <data name="LibreTranslate server" xml:space="preserve"><value>LibreTranslate 服务器</value></data>
+  <data name="Numbers" xml:space="preserve"><value>数字及金额</value></data>
+  <data name="Opacity" xml:space="preserve"><value>不透明度</value></data>
+  <data name="Optional API key" xml:space="preserve"><value>API 密钥（选填）</value></data>
+  <data name="Padding" xml:space="preserve"><value>留白</value></data>
+  <data name="Requires a running server. Only the text below is sent when you translate." xml:space="preserve"><value>需先启动翻译服务。点击翻译时只会发送下方文字，不会发送图片。</value></data>
+  <data name="Retry blank frames and device errors with DXGI" xml:space="preserve"><value>画面空白或显示设备出错时使用 DXGI 重试</value></data>
+  <data name="Review cells before copying to a spreadsheet" xml:space="preserve"><value>复制到电子表格前核对单元格</value></data>
+  <data name="Save masked PNG" xml:space="preserve"><value>另存遮盖图 PNG</value></data>
+  <data name="Send the displayed text and any API key to {0}?" xml:space="preserve"><value>将画面上的文字和已输入的 API 密钥发送至 {0}？</value></data>
+  <data name="Slate" xml:space="preserve"><value>深蓝灰</value></data>
+  <data name="Spacing" xml:space="preserve"><value>间距</value></data>
+  <data name="Style" xml:space="preserve"><value>样式</value></data>
+  <data name="The display layout changed. Select the region again." xml:space="preserve"><value>屏幕布局已更改，请重新选择区域。</value></data>
+  <data name="Translate" xml:space="preserve"><value>翻译</value></data>
+  <data name="Translate into" xml:space="preserve"><value>翻译为</value></data>
+  <data name="Translate text" xml:space="preserve"><value>翻译文字</value></data>
+  <data name="Trim white edges" xml:space="preserve"><value>裁掉白边</value></data>
+  <data name="Try Desktop Duplication if a frame is blank or the display device changes." xml:space="preserve"><value>捕获空白画面或显示设备更改时，尝试使用桌面复制。</value></data>
+  <data name="Use a loopback IP or HTTPS. Private capture accepts only a loopback IP." xml:space="preserve"><value>请使用本机回环 IP 地址或 HTTPS。隐私截图仅接受本机回环 IP 地址。</value></data>
+  <data name="White" xml:space="preserve"><value>白色</value></data>
+  <data name="Ctrl + wheel" xml:space="preserve"><value>Ctrl + 滚轮</value></data>
+  <data name="Quick actions" xml:space="preserve"><value>快捷操作</value></data>
+  <data name="Hold Ctrl and scroll to enlarge for annotation" xml:space="preserve"><value>按住 Ctrl 并滚动鼠标滚轮以放大标注</value></data>
 </root>

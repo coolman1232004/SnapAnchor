@@ -1,0 +1,31 @@
+<Window x:Class="SnapAnchor.Windows.TableWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Edit table" Width="760" Height="460" MinWidth="420" MinHeight="270" WindowStartupLocation="CenterOwner">
+    <Border Background="{DynamicResource PageBrush}" TextElement.Foreground="{DynamicResource TextBrush}" Padding="18">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Check the inferred cells before copying." Margin="0,0,0,12" TextWrapping="Wrap"/>
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button Content="Copy table" Click="Copy_Click" Style="{StaticResource PrimaryButtonStyle}"/>
+            <Button Content="Back" IsCancel="True" Margin="8,0"/>
+            <TextBlock x:Name="Status" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <DataGrid x:Name="Cells" HeadersVisibility="Column" AutoGenerateColumns="True" CanUserAddRows="False" CanUserSortColumns="False"
+                  CanUserReorderColumns="False" EnableColumnVirtualization="True" EnableRowVirtualization="True"
+                  ClipboardCopyMode="None" ColumnWidth="*" MinColumnWidth="100" RowHeight="36" ColumnHeaderHeight="32"
+                  Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}"
+                  RowBackground="{DynamicResource PanelBrush}" AlternatingRowBackground="{DynamicResource PageBrush}"
+                  BorderBrush="{DynamicResource NeutralBrush}" HorizontalGridLinesBrush="{DynamicResource NeutralBrush}" VerticalGridLinesBrush="{DynamicResource NeutralBrush}">
+            <DataGrid.Resources>
+                <Style TargetType="DataGridColumnHeader">
+                    <Setter Property="Background" Value="{DynamicResource ThumbnailBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                    <Setter Property="Padding" Value="6,0"/>
+                </Style>
+                <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="6,0"/></Style>
+                <Style TargetType="TextBox" BasedOn="{StaticResource AppTextBoxStyle}"/>
+            </DataGrid.Resources>
+        </DataGrid>
+    </DockPanel>
+    </Border>
+</Window>

@@ -89,7 +89,7 @@ internal static class HistoryService
             CaptureService.SavePng(image, Path.Combine(Root, record.FileName));
             var contextIsDistinct = contextImage is not null && (sourceRegion is not Int32Rect contextRegion ||
                 contextRegion.X != 0 || contextRegion.Y != 0 || contextRegion.Width != contextImage.PixelWidth || contextRegion.Height != contextImage.PixelHeight);
-            if (contextImage is not null && contextIsDistinct)
+            if (contextImage is not null && contextIsDistinct && SettingsService.Read(settings => settings.SaveCaptureContext))
             {
                 record.ContextFileName = $"{Path.GetFileNameWithoutExtension(record.FileName)}_context.jpg";
                 record.ContextWidth = contextImage.PixelWidth;
@@ -140,7 +140,7 @@ internal static class HistoryService
         lock (Sync)
         {
             var region = LoadState().LastRegion;
-            return region is null ? null : new CaptureRegion { X = region.X, Y = region.Y, Width = region.Width, Height = region.Height };
+            return region is null ? null : CloneRegion(region);
         }
     }
 
@@ -167,9 +167,16 @@ internal static class HistoryService
         }
     }
 
+    internal static string DisplayLayout() => string.Join("|", DisplayTopologyService.EnumerateMonitorBoundsPixels()
+        .OrderBy(m => m.X).ThenBy(m => m.Y).Select(m => $"{m.X},{m.Y},{m.Width},{m.Height}"));
+
+    internal static bool CanRepeat(CaptureRegion region, string layout, int width, int height) =>
+        (string.IsNullOrEmpty(region.Layout) || region.Layout == layout) && region.X >= 0 && region.Y >= 0 &&
+        region.Width > 0 && region.Height > 0 && region.Width <= width - region.X && region.Height <= height - region.Y;
+
     private static void RememberRegion(CaptureHistoryState state, Int32Rect region)
     {
-        var remembered = new CaptureRegion { X = region.X, Y = region.Y, Width = region.Width, Height = region.Height };
+        var remembered = new CaptureRegion { Layout = DisplayLayout(), X = region.X, Y = region.Y, Width = region.Width, Height = region.Height };
         state.LastRegion = CloneRegion(remembered);
         state.RegionHistory ??= [];
         state.RegionHistory.RemoveAll(existing => existing.X == remembered.X && existing.Y == remembered.Y && existing.Width == remembered.Width && existing.Height == remembered.Height);
@@ -178,7 +185,7 @@ internal static class HistoryService
     }
 
     private static CaptureRegion CloneRegion(CaptureRegion region) =>
-        new() { X = region.X, Y = region.Y, Width = region.Width, Height = region.Height };
+        new() { Layout = region.Layout, X = region.X, Y = region.Y, Width = region.Width, Height = region.Height };
 
     public static BitmapSource LoadImage(CaptureRecord record, int decodeWidth = 0, int decodeHeight = 0)
         => LoadImagePath(PathFor(record), decodeWidth, decodeHeight);

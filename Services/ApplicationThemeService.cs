@@ -59,7 +59,7 @@ internal static class ApplicationThemeService
         {
             ["ToolbarSurfaceBrush"] = "PanelBrush", ["ToolbarBorderBrush"] = "NeutralBrush", ["ToolbarInkBrush"] = "TextBrush",
             ["ToolbarHoverBrush"] = "SecondaryAccentBrush", ["ToolbarPressedBrush"] = "SelectionBrush", ["ToolbarActiveBrush"] = "SelectionBrush",
-            ["ToolbarActiveInkBrush"] = "TextBrush", ["ToolbarSeparatorBrush"] = "NeutralBrush", ["ToolbarGripBrush"] = "MutedBrush"
+            ["ToolbarActiveInkBrush"] = "AccentBrush", ["ToolbarSeparatorBrush"] = "NeutralBrush", ["ToolbarGripBrush"] = "MutedBrush"
         };
         foreach (var (key, value) in toolbar) application.Resources[key] = application.Resources[value];
     }

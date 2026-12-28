@@ -223,41 +223,66 @@ public partial class PinnedImageWindow
     internal void ShowPinContextMenu()
     {
         if (!SelectedPins.Contains(this)) { ClearSelection(); SetSelected(true); }
-        var menu = new ContextMenu();
+        BuildPinMenu().IsOpen = true;
+    }
 
-        var copySelectedText = Item("Copy selected text", (_, _) => CopySelectedText());
-        copySelectedText.IsEnabled = !string.IsNullOrWhiteSpace(SelectedRecognizedText());
-        menu.Items.Add(copySelectedText);
+    private ContextMenu BuildPinMenu()
+    {
+        var menu = new ContextMenu { PlacementTarget = this };
+        if (!SystemParameters.HighContrast) menu.SetResourceReference(StyleProperty, "CaptureContextMenu");
+        var hasSelection = HasSelectedPinText;
+        var editing = _inlineMode == "Edit";
+        void Command(string label, string icon, string shortcut, RoutedEventHandler action)
+        {
+            var item = Item(label, action);
+            if (TryFindResource(icon) is Geometry geometry) item.Icon = ToolbarThemeService.MenuIcon(geometry);
+            if (!editing) item.InputGestureText = shortcut;
+            menu.Items.Add(item);
+        }
+
+        if (hasSelection)
+            Command("Copy selected text", "ToolbarTextIcon", "Ctrl+C", (_, _) => CopySelectedText());
+        Command("Copy image", "ToolbarCopyIcon", hasSelection ? "" : "Ctrl+C", (_, _) => CopyPinImage(_source));
+        if (editing) menu.Items.Add(Item("Hide toolbar", (_, _) => ExitInlineMode()));
+        else Command("Annotate", "ToolbarPencilIcon", "E", (_, _) => BeginEditMode());
+        if (!editing)
+        {
+            Command("Crop…", "ToolbarCropIcon", "C", (_, _) => BeginCropMode());
+            Command("Recognize text / QR…", "ToolbarOcrIcon", "R", (_, _) => BeginRecognitionMode());
+        }
+        Command("Save image as…", "ToolbarSaveIcon", "Ctrl+S", (_, _) => SaveBitmap(_source, applyOutputEffects: true));
+        if (Targets().Count() == 2)
+            menu.Items.Add(Item("Compare selected pins", (_, _) => new ImageToolsWindow(Targets().Select(pin => pin._source)) { Owner = this }.Show()));
         menu.Items.Add(CheckItem("Text selectable (OCR)", _textSelectable,
             async (_, _) => await SetTextSelectablePreferenceAsync(!_textSelectable)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Copy image", (_, _) => Clipboard.SetImage(_source)));
-        menu.Items.Add(Item("Copy unscaled image", (_, _) => Clipboard.SetImage(_baseSource)));
-        menu.Items.Add(Item("Save image as…", (_, _) => SaveBitmap(_source, applyOutputEffects: true)));
-        menu.Items.Add(Item("Save unscaled image as…", (_, _) => SaveBitmap(_baseSource, applyOutputEffects: false)));
-        menu.Items.Add(new Separator());
-        // When already editing, offer hide toolbar instead of opening another overlay.
-        if (_inlineMode == "Edit")
-            menu.Items.Add(Item("Hide toolbar", (_, _) => ExitInlineMode()));
-        else
-            menu.Items.Add(Item("Show toolbar", (_, _) => BeginEditMode()));
-        menu.Items.Add(Item("Set title...    F2", (_, _) => BeginTitleEdit()));
-        menu.Items.Add(CheckItem("Lock position    L", _positionLocked, (_, _) =>
+        var window = new MenuItem { Header = L("Pin options") };
+        window.Items.Add(Item("Set title...    F2", (_, _) => BeginTitleEdit()));
+        window.Items.Add(CheckItem("Lock position    L", _positionLocked, (_, _) =>
         {
             _positionLocked = !_positionLocked;
             UpdatePinStateBadge();
             SaveSession();
         }));
-        menu.Items.Add(CheckItem("Window shade    Y", _shaded, (_, _) => SetShaded(!_shaded)));
-        menu.Items.Add(CheckItem("Snap to screen edges", _edgeSnapping, (_, _) =>
+        window.Items.Add(CheckItem("Window shade    Y", _shaded, (_, _) => SetShaded(!_shaded)));
+        window.Items.Add(CheckItem("Snap to screen edges", _edgeSnapping, (_, _) =>
         {
             _edgeSnapping = !_edgeSnapping;
             UpdatePinStateBadge();
             SaveSession();
         }));
-        menu.Items.Add(CheckItem("Shadow", _shadowEnabled, (_, _) => { _shadowEnabled = !_shadowEnabled; ApplyShadow(); }));
+        window.Items.Add(CheckItem("Shadow", _shadowEnabled, (_, _) => { _shadowEnabled = !_shadowEnabled; ApplyShadow(); }));
 
-        var zoom = new MenuItem { Header = L("Zoom") };
+        window.Items.Add(CheckItem("Fixed thumbnail", _thumbnail, (_, _) => ToggleThumbnail()));
+        window.Items.Add(CheckItem("Always on top", Topmost, (_, _) =>
+        {
+            var topmost = !Topmost;
+            foreach (var pin in Targets()) pin.Topmost = topmost;
+        }));
+        window.Items.Add(Item(_clickThrough ? "Make interactive" : "Enable click-through", (_, _) => SetClickThrough(!_clickThrough)));
+        menu.Items.Add(window);
+
+        var zoom = new MenuItem { Header = L("Zoom"), InputGestureText = $"{Math.Round(Width)} × {Math.Round(_inlineMode == "None" ? Height : _normalHeight)}" };
         foreach (var percent in new[] { 25, 33, 50, 67, 75, 100, 125, 150, 200 })
             zoom.Items.Add(Item($"{percent}%", (_, _) => SetZoom(percent / 100.0)));
         menu.Items.Add(zoom);
@@ -270,11 +295,10 @@ public partial class PinnedImageWindow
         processing.Items.Add(new Separator());
         processing.Items.Add(CheckItem("Grayscale", _grayscale, (_, _) => { _grayscale = !_grayscale; ApplyFilters(); }));
         processing.Items.Add(CheckItem("Invert colors", _inverted, (_, _) => { _inverted = !_inverted; ApplyFilters(); }));
-        processing.Items.Add(Item("Crop…", (_, _) => BeginCropMode()));
+        processing.Items.Add(new Separator());
+        processing.Items.Add(Item("Paste", (_, _) => ReplaceFromClipboard()));
+        processing.Items.Add(Item("Replace by file…", (_, _) => ReplaceByFile()));
         menu.Items.Add(processing);
-
-        menu.Items.Add(Item("Paste", (_, _) => ReplaceFromClipboard()));
-        menu.Items.Add(Item("Replace by file…", (_, _) => ReplaceByFile()));
 
         var groups = new MenuItem { Header = L("Move to group") };
         foreach (var group in SettingsService.Load().PinGroups)
@@ -284,10 +308,8 @@ public partial class PinnedImageWindow
             menu.Items.Add(Item("View in folder", (_, _) => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{_sourceFilePath}\"") { UseShellExecute = true })));
 
         var tools = new MenuItem { Header = L("More tools") };
-        tools.Items.Add(Item("Recognize text / QR…", (_, _) => BeginRecognitionMode()));
-        tools.Items.Add(CheckItem("Fixed thumbnail", _thumbnail, (_, _) => ToggleThumbnail()));
-        tools.Items.Add(CheckItem("Always on top", Topmost, (_, _) => { foreach (var pin in Targets()) pin.Topmost = !Topmost; }));
-        tools.Items.Add(Item(_clickThrough ? "Make interactive" : "Enable click-through", (_, _) => SetClickThrough(!_clickThrough)));
+        tools.Items.Add(Item("Copy unscaled image", (_, _) => CopyPinImage(_baseSource)));
+        tools.Items.Add(Item("Save unscaled image as…", (_, _) => SaveBitmap(_baseSource, applyOutputEffects: false)));
         tools.Items.Add(CheckItem("Solo selected pins", _soloMode, (_, _) => ToggleSolo()));
         tools.Items.Add(Item("Copy image as file", (_, _) => CopyTargetsAsFiles()));
         if (Targets().Skip(1).Any()) tools.Items.Add(Item("Export selected images…", (_, _) => ExportSelectedImages()));
@@ -316,13 +338,7 @@ public partial class PinnedImageWindow
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item(SelectedPins.Count > 1 ? "Close selected" : "Close", (_, _) => { foreach (var pin in Targets().ToArray()) pin.Close(); }));
-        menu.Items.Add(Item("Destroy", (_, _) => { foreach (var pin in Targets().ToArray()) pin.Close(); }));
-        var dimensions = new MenuItem { Header = $"{Math.Round(Width)} × {Math.Round(_inlineMode == "None" ? Height : _normalHeight)}" };
-        foreach (var percent in new[] { 50, 100, 150, 200 })
-            dimensions.Items.Add(Item(LocalizationService.Format("Zoom to {0}%", percent), (_, _) => SetZoom(percent / 100.0)));
-        menu.Items.Add(dimensions);
-        menu.PlacementTarget = this;
-        menu.IsOpen = true;
+        return menu;
     }
 
 }

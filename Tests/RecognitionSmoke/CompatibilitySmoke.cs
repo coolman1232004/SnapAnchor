@@ -7,7 +7,7 @@ namespace SnapAnchor.RecognitionSmoke;
 
 internal static class CompatibilitySmoke
 {
-    internal static void Run(Func<int, int, BitmapSource> createPattern)
+    internal static void Run(Func<int, int, BitmapSource> createPattern, bool skipScreenRead = false)
     {
         foreach (var scale in new[] { 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0 })
         {
@@ -140,6 +140,19 @@ internal static class CompatibilitySmoke
         if (defaults.PreferDxgiCapture)
             throw new InvalidOperationException("PreferDxgiCapture should default to false (GDI-first).");
 
+        if (skipScreenRead) Console.WriteLine("SKIPPED: live GDI and DXGI desktop reads (--skip-screen-read).");
+        else VerifyScreenRead();
+
+        if (AnnotationToolbarCatalog.ToolForKey(System.Windows.Input.Key.R) != "Rectangle" ||
+            AnnotationToolbarCatalog.ToolForKey(System.Windows.Input.Key.G) != "Magnify" ||
+            AnnotationToolbarCatalog.ToolForKey(System.Windows.Input.Key.Z) is not null)
+            throw new InvalidOperationException("Annotation tool key map is incorrect.");
+
+        Console.WriteLine($"COMPATIBILITY: mixed DPI, portrait, negative coordinates, overlay mapping, remote-session diagnostics, audio fallback and feature-matched stitching verified");
+    }
+
+    private static void VerifyScreenRead()
+    {
         var sampleRect = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, 32, 32);
         var offWatch = System.Diagnostics.Stopwatch.StartNew();
         var sampleOff = CaptureService.CaptureScreenRect(sampleRect);
@@ -168,13 +181,7 @@ internal static class CompatibilitySmoke
             previous.PreferDxgiCapture = false;
             SettingsService.Save(previous);
         }
-
-        if (AnnotationToolbarCatalog.ToolForKey(System.Windows.Input.Key.R) != "Rectangle" ||
-            AnnotationToolbarCatalog.ToolForKey(System.Windows.Input.Key.G) != "Magnify" ||
-            AnnotationToolbarCatalog.ToolForKey(System.Windows.Input.Key.Z) is not null)
-            throw new InvalidOperationException("Annotation tool key map is incorrect.");
-
-        Console.WriteLine($"COMPATIBILITY: mixed DPI, portrait, negative coordinates, overlay mapping, GDI-first/DXGI-opt-in capture, remote-session diagnostics, audio fallback and feature-matched stitching verified");
+        Console.WriteLine("GDI-first/DXGI-opt-in capture verified.");
     }
 
     private static BitmapSource WithStickyHeader(BitmapSource frame, BitmapSource headerSource, int height)

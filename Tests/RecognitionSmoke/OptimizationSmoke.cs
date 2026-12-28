@@ -156,7 +156,13 @@ internal static class OptimizationSmoke
         SmokeAssert.Require(thumbnail.IsFrozen && thumbnail.PixelWidth <= 240 && thumbnail.PixelHeight <= 180,
             "thumbnails bound both dimensions for long captures");
         SmokeAssert.Require(ReferenceEquals(thumbnail, cache.Load(tall, false)), "repeated searches reuse decoded thumbnails");
+        var preferences = SettingsService.Load();
+        var previousContext = preferences.SaveCaptureContext;
+        preferences.SaveCaptureContext = true;
+        SettingsService.Save(preferences);
         var context = HistoryService.Add(original, new Int32Rect(5, 5, 20, 20), Image(320, 180));
+        preferences.SaveCaptureContext = previousContext;
+        SettingsService.Save(preferences);
         var backgroundThumbnail = Task.Run(() => cache.Load(context, true)).GetAwaiter().GetResult();
         SmokeAssert.Require(backgroundThumbnail?.IsFrozen == true, "context preview rendering works on the background thumbnail worker");
     }

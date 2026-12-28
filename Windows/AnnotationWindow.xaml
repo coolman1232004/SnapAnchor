@@ -4,15 +4,18 @@
         Background="Transparent" Foreground="{DynamicResource TextBrush}" Focusable="True" UseLayoutRounding="True" SnapsToDevicePixels="True"
         KeyDown="Window_KeyDown">
     <UserControl.Resources>
+            <Style TargetType="ComboBox" BasedOn="{StaticResource AppComboBoxStyle}">
+                <Setter Property="MinHeight" Value="0"/><Setter Property="Padding" Value="5,2"/><Setter Property="FontSize" Value="12"/>
+            </Style>
             <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource SnapAnchorToolbarButtonStyle}"/>
             <Style x:Key="ActionIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}"/>
             <Style x:Key="PropertyButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
                 <Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/><Setter Property="Padding" Value="2"/><Setter Property="FontSize" Value="12"/>
             </Style>
             <Style x:Key="PaletteButton" TargetType="Button">
-                <Setter Property="Width" Value="12"/><Setter Property="Height" Value="12"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="1"/>
+                <Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="1"/>
                 <Setter Property="BorderBrush" Value="#D1D5DB"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Cursor" Value="Hand"/>
-                <Setter Property="Focusable" Value="False"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Focusable" Value="True"/>
             </Style>
     </UserControl.Resources>
 
@@ -45,8 +48,8 @@
                             <Button x:Name="MagnifyToolButton" Style="{StaticResource IconButton}" Tag="Magnify" ToolTip="Magnifier" Click="Tool_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarMagnifyIcon}"/></Button>
                         </WrapPanel>
                         <Border Width="1" Height="{DynamicResource ToolbarSeparatorHeight}" Background="{DynamicResource ToolbarSeparatorBrush}" Margin="{DynamicResource ToolbarSeparatorMargin}" VerticalAlignment="Center"/>
-                        <Button Style="{StaticResource IconButton}" ToolTip="Undo (Ctrl+Z)" Click="Undo_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarUndoIcon}"/></Button>
-                        <Button Style="{StaticResource IconButton}" ToolTip="Redo (Ctrl+Y)" Click="Redo_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarRedoIcon}"/></Button>
+                        <Button x:Name="UndoToolButton" IsEnabled="False" Style="{StaticResource IconButton}" ToolTip="Undo (Ctrl+Z)" Click="Undo_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarUndoIcon}"/></Button>
+                        <Button x:Name="RedoToolButton" IsEnabled="False" Style="{StaticResource IconButton}" ToolTip="Redo (Ctrl+Y)" Click="Redo_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarRedoIcon}"/></Button>
                         <Border x:Name="ActionSeparator" Width="1" Height="{DynamicResource ToolbarSeparatorHeight}" Background="{DynamicResource ToolbarSeparatorBrush}" Margin="{DynamicResource ToolbarSeparatorMargin}" VerticalAlignment="Center"/>
                         <Button x:Name="SaveActionButton" Style="{StaticResource ActionIconButton}" ToolTip="Save image" Click="Save_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarSaveIcon}"/></Button>
                         <Button x:Name="CopyActionButton" Style="{StaticResource ActionIconButton}" ToolTip="Copy image" Click="Copy_Click"><Path Style="{StaticResource ToolbarIconPathStyle}" Data="{StaticResource ToolbarCopyIcon}"/></Button>
@@ -57,7 +60,7 @@
 
                 <Border x:Name="PropertiesToolbarFrame" Style="{StaticResource SnapAnchorToolbarFrameStyle}" HorizontalAlignment="Left" Margin="0,2,0,0">
                     <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="10" ShadowDepth="1" Opacity="0.10" Direction="270"/></Border.Effect>
-                    <StackPanel x:Name="StyleOptionsRow" Orientation="Horizontal" VerticalAlignment="Center">
+                    <WrapPanel x:Name="StyleOptionsRow" Orientation="Horizontal" VerticalAlignment="Center">
                         <StackPanel x:Name="ShapeOptionsPanel" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="ShapeSizeButton" Style="{StaticResource PropertyButton}" Content="•" ToolTip="Stroke size" Click="SizeCycle_Click"/>
                             <Button x:Name="DashToggleButton" Style="{StaticResource PropertyButton}" ToolTip="Solid or dashed outline" Click="DashToggle_Click"><Path Data="M2,12 H7 M10,12 H15 M18,12 H23" Stroke="{DynamicResource ToolbarInkBrush}" StrokeThickness="1.55" Stretch="Uniform"/></Button>
@@ -71,7 +74,7 @@
                         <Slider x:Name="ThicknessSlider" Width="80" Minimum="1" Maximum="24" Value="4" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" Margin="4,0" ToolTip="Tool size" ValueChanged="StyleControl_Changed" Visibility="Collapsed"/>
                         <StackPanel x:Name="BlurOptionsPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"><Button x:Name="BlurSizeButton" Style="{StaticResource PropertyButton}" Content="21" ToolTip="Blur brush size" Click="SizeCycle_Click"/><Button Style="{StaticResource PropertyButton}" IsHitTestVisible="False"><Ellipse Width="15" Height="15" Fill="#667B8492" Stroke="#475467" StrokeThickness="1"/></Button></StackPanel>
                         <StackPanel x:Name="BasicOptionsPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"><Button x:Name="BasicSizeButton" Style="{StaticResource PropertyButton}" Content="3" ToolTip="Tool size" Click="SizeCycle_Click"/></StackPanel>
-                        <StackPanel x:Name="TextOptionsPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                        <WrapPanel x:Name="TextOptionsPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
                             <ComboBox x:Name="TextFontBox" Width="128" Height="26" SelectedValuePath="Tag" VerticalContentAlignment="Center" SelectionChanged="TextFont_Changed"><ComboBoxItem Content="Calibri" Tag="Calibri"/><ComboBoxItem Content="Segoe UI" Tag="Segoe UI"/><ComboBoxItem Content="Arial" Tag="Arial"/><ComboBoxItem Content="Microsoft YaHei UI" Tag="Microsoft YaHei UI"/></ComboBox>
                             <ComboBox x:Name="TextSizeBox" Width="52" Height="26" SelectedValuePath="Tag" VerticalContentAlignment="Center" SelectionChanged="TextSize_Changed"><ComboBoxItem Content="9" Tag="9"/><ComboBoxItem Content="10" Tag="10"/><ComboBoxItem Content="11" Tag="11"/><ComboBoxItem Content="12" Tag="12"/><ComboBoxItem Content="14" Tag="14"/><ComboBoxItem Content="16" Tag="16"/><ComboBoxItem Content="18" Tag="18"/><ComboBoxItem Content="20" Tag="20"/><ComboBoxItem Content="24" Tag="24"/><ComboBoxItem Content="28" Tag="28"/><ComboBoxItem Content="36" Tag="36"/><ComboBoxItem Content="48" Tag="48"/><ComboBoxItem Content="72" Tag="72"/></ComboBox>
                             <Button x:Name="TextBoldButton" Style="{StaticResource PropertyButton}" Content="B" FontWeight="Bold" Click="TextStyle_Click"/>
@@ -80,21 +83,28 @@
                             <Button x:Name="TextStrikeButton" Style="{StaticResource PropertyButton}" Content="S" ToolTip="Strikethrough" Click="TextStyle_Click"/>
                             <Button x:Name="TextAlignButton" Style="{StaticResource PropertyButton}" Content="☰" ToolTip="Text alignment" Click="TextStyle_Click"/>
                             <Button x:Name="TextOutlineButton" Style="{StaticResource PropertyButton}" Content="A" ToolTip="Text outline" Click="TextStyle_Click"/>
-                        </StackPanel>
+                        </WrapPanel>
                         <StackPanel x:Name="EraserOptionsPanel" Orientation="Horizontal" Visibility="Collapsed"><Button x:Name="EraserSizeButton" Style="{StaticResource PropertyButton}" Content="21" ToolTip="Eraser size" Click="SizeCycle_Click"/><Button Style="{StaticResource PropertyButton}" IsHitTestVisible="False"><Rectangle Width="18" Height="13" Fill="#101828" Opacity="0.65"/></Button></StackPanel>
 
                         <Border Width="1" Height="{DynamicResource ToolbarSeparatorHeight}" Background="{DynamicResource ToolbarSeparatorBrush}" Margin="{DynamicResource ToolbarSeparatorMargin}" VerticalAlignment="Center"/>
                         <StackPanel x:Name="ColorPalettePanel" Orientation="Horizontal" Margin="2,0,0,0" VerticalAlignment="Center">
-                            <Button x:Name="SelectedColorPreview" Width="26" Height="26" Padding="0" Margin="0,0,3,0" BorderBrush="{DynamicResource ToolbarBorderBrush}" BorderThickness="1" Background="Transparent" Click="SelectedColorPreview_Click"><Grid><Border x:Name="SelectedColorFill" Background="#EF4444" CornerRadius="3" Margin="2"/><Path Data="M3,23 L23,3" Stroke="{DynamicResource ToolbarInkBrush}" StrokeThickness="1" Opacity="0.35"/></Grid></Button>
-                            <UniformGrid Rows="2" Columns="10" Width="128" Height="24">
+                            <Button x:Name="SelectedColorPreview" Width="26" Height="26" Padding="0" Margin="0,0,3,0" BorderBrush="{DynamicResource ToolbarBorderBrush}" BorderThickness="1" Background="Transparent" ToolTip="Colour palette" Click="OpenPalette_Click"><Grid><Border x:Name="SelectedColorFill" Background="#EF4444" CornerRadius="3" Margin="2"/><Path Data="M3,23 L23,3" Stroke="{DynamicResource ToolbarInkBrush}" StrokeThickness="1" Opacity="0.35"/></Grid></Button>
+                            <Popup x:Name="PalettePopup" PreviewKeyDown="Palette_KeyDown" PlacementTarget="{Binding ElementName=SelectedColorPreview}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource NeutralBrush}" BorderThickness="1" Padding="8" CornerRadius="8">
+                                    <StackPanel KeyboardNavigation.TabNavigation="Cycle">
+                                        <UniformGrid x:Name="PaletteGrid" Rows="4" Columns="5">
                                 <Button Style="{StaticResource PaletteButton}" Background="#111827" Tag="#FF111827" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#4B5563" Tag="#FF4B5563" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#9CA3AF" Tag="#FF9CA3AF" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#DC2626" Tag="#FFDC2626" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#F97316" Tag="#FFF97316" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#FACC15" Tag="#FFFACC15" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#22C55E" Tag="#FF22C55E" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#06B6D4" Tag="#FF06B6D4" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#3B82F6" Tag="#FF3B82F6" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#8B5CF6" Tag="#FF8B5CF6" Click="PaletteColor_Click"/>
                                 <Button Style="{StaticResource PaletteButton}" Background="#FFFFFF" Tag="#FFFFFFFF" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#D1D5DB" Tag="#FFD1D5DB" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#FCA5A5" Tag="#FFFCA5A5" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#FDBA74" Tag="#FFFDBA74" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#FEF08A" Tag="#FFFEF08A" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#86EFAC" Tag="#FF86EFAC" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#A5F3FC" Tag="#FFA5F3FC" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#93C5FD" Tag="#FF93C5FD" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#C4B5FD" Tag="#FFC4B5FD" Click="PaletteColor_Click"/><Button Style="{StaticResource PaletteButton}" Background="#F0ABFC" Tag="#FFF0ABFC" Click="PaletteColor_Click"/>
-                            </UniformGrid>
+                                        </UniformGrid>
+                                        <Button Content="Custom colour…" Style="{StaticResource QuietButtonStyle}" Click="SelectedColorPreview_Click" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
                         </StackPanel>
 
                         <ComboBox x:Name="ColorBox" Visibility="Collapsed" SelectedValuePath="Tag" SelectedIndex="0" SelectionChanged="StyleControl_Changed"><ComboBoxItem Tag="#FFEF4444"/><ComboBoxItem Tag="#FF111827"/><ComboBoxItem Tag="#FF4B5563"/><ComboBoxItem Tag="#FF9CA3AF"/><ComboBoxItem Tag="#FFDC2626"/><ComboBoxItem Tag="#FFF97316"/><ComboBoxItem Tag="#FFFACC15"/><ComboBoxItem Tag="#FF22C55E"/><ComboBoxItem Tag="#FF06B6D4"/><ComboBoxItem Tag="#FF3B82F6"/><ComboBoxItem Tag="#FF8B5CF6"/><ComboBoxItem Tag="#FFFFFFFF"/><ComboBoxItem Tag="#FFD1D5DB"/><ComboBoxItem Tag="#FFFCA5A5"/><ComboBoxItem Tag="#FFFDBA74"/><ComboBoxItem Tag="#FFFEF08A"/><ComboBoxItem Tag="#FF86EFAC"/><ComboBoxItem Tag="#FFA5F3FC"/><ComboBoxItem Tag="#FF93C5FD"/><ComboBoxItem Tag="#FFC4B5FD"/><ComboBoxItem Tag="#FFF0ABFC"/></ComboBox>
-                        <Button x:Name="FillToggleButton" Visibility="Collapsed" Click="FillToggle_Click"/><ComboBox x:Name="FillOpacityBox" Visibility="Collapsed" SelectedValuePath="Tag" SelectionChanged="StyleControl_Changed"><ComboBoxItem Tag="0"/><ComboBoxItem Tag="20"/><ComboBoxItem Tag="40"/><ComboBoxItem Tag="65"/></ComboBox><ComboBox x:Name="EffectShapeBox" Visibility="Collapsed" SelectedValuePath="Tag"><ComboBoxItem Tag="Rectangle"/><ComboBoxItem Tag="Ellipse"/></ComboBox><Slider x:Name="ObjectOpacitySlider" Visibility="Collapsed" Minimum="20" Maximum="100" Value="100"/><ComboBox x:Name="StylePresetBox" Visibility="Collapsed" SelectedValuePath="Tag" SelectionChanged="StylePreset_Changed"><ComboBoxItem Tag="Outline"/><ComboBoxItem Tag="Filled"/><ComboBoxItem Tag="Dashed"/><ComboBoxItem Tag="Emphasis"/></ComboBox>
-                    </StackPanel>
+                        <Button x:Name="FillToggleButton" Visibility="Collapsed" Click="FillToggle_Click"/><ComboBox x:Name="FillOpacityBox" Visibility="Collapsed" SelectedValuePath="Tag" SelectionChanged="StyleControl_Changed"><ComboBoxItem Tag="0"/><ComboBoxItem Tag="20"/><ComboBoxItem Tag="40"/><ComboBoxItem Tag="65"/></ComboBox><ComboBox x:Name="EffectShapeBox" Visibility="Collapsed" SelectedValuePath="Tag"><ComboBoxItem Tag="Rectangle"/><ComboBoxItem Tag="Ellipse"/></ComboBox><Slider x:Name="ObjectOpacitySlider" Width="68" Margin="4,0" VerticalAlignment="Center" ToolTip="Opacity" ValueChanged="StyleControl_Changed" Visibility="Collapsed" Minimum="20" Maximum="100" Value="100"/><ComboBox x:Name="StylePresetBox" Visibility="Collapsed" SelectedValuePath="Tag" SelectionChanged="StylePreset_Changed"><ComboBoxItem Tag="Outline"/><ComboBoxItem Tag="Filled"/><ComboBoxItem Tag="Dashed"/><ComboBoxItem Tag="Emphasis"/></ComboBox>
+                    </WrapPanel>
                 </Border>
             </StackPanel>
         </Grid>
