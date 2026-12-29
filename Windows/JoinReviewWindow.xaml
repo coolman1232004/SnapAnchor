@@ -2,6 +2,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Review joins" Width="760" Height="650" MinWidth="500" MinHeight="420" WindowStartupLocation="CenterScreen">
  <Border Background="{DynamicResource PageBrush}" Padding="16" TextElement.Foreground="{DynamicResource TextBrush}">
   <DockPanel>
+   <TextBlock x:Name="Summary" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{DynamicResource MutedBrush}"/>
    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
     <TextBlock Text="Review joins" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
     <ComboBox x:Name="Joins" Width="115" Margin="18,0,12,0" SelectionChanged="SelectJoin" AutomationProperties.Name="Join"/>

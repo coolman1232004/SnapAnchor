@@ -77,7 +77,7 @@ internal sealed class PortableUpdateWindow : Window
         {
             DiagnosticsService.Log("portable-update-window", ex.Message, ex);
             _running = false;
-            MessageBox.Show(this, ex.Message, LocalizationService.Current("Portable update failed"),
+            MessageBox.Show(this, UpdateOperations.Describe(ex), LocalizationService.Current("Portable update failed"),
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Application.Current.Shutdown(1);
             return;
@@ -105,7 +105,8 @@ internal sealed class PortableUpdateWindow : Window
         _running = false;
         try
         {
-            if (PortableUpdateService.RestartTarget(_request, result) is null)
+            if (await UpdateOperations.RetryAsync("restart SnapAnchor", _request.TargetDirectory,
+                    () => Task.FromResult(PortableUpdateService.RestartTarget(_request, result))) is null)
             {
                 ShowUnrecoverableFailure(result);
                 return;

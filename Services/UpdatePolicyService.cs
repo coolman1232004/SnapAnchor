@@ -35,8 +35,11 @@ internal static class UpdatePolicyService
         CancellationToken cancellationToken)
     {
         if (!IsValidSha256(expected) || !File.Exists(path)) return false;
-        await using var stream = File.OpenRead(path);
-        var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
-        return actual.Equals(expected, StringComparison.OrdinalIgnoreCase);
+        return await UpdateOperations.RetryAsync("verify package", path, async () =>
+        {
+            await using var stream = File.OpenRead(path);
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+            return actual.Equals(expected, StringComparison.OrdinalIgnoreCase);
+        }, cancellationToken);
     }
 }

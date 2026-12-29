@@ -101,11 +101,23 @@
                     </StackPanel>
                     </Border>
                     <TextBlock Text="Long scrolling capture" Style="{StaticResource SettingsHeading}" />
+                    <CheckBox x:Name="ScrollToEndBox" Content="Scroll to the bottom automatically" Margin="0,4,0,6" />
+                    <TextBlock Text="Select the scrolling list without fixed headers or footers. Press Esc to finish early." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" />
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="Long capture frames" VerticalAlignment="Center" Margin="0,8" />
-                        <TextBox x:Name="ScrollFramesBox" Grid.Row="0" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
+                        <TextBlock Grid.Row="0" Text="Frame limit (2–500)" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,8" />
+                        <TextBox x:Name="ScrollFramesBox" Grid.Row="0" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource AppTextBoxStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=ScrollToEndBox}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
                         <TextBlock Grid.Row="1" Text="Scroll pause (ms)" VerticalAlignment="Center" Margin="0,8" />
                         <TextBox x:Name="ScrollDelayBox" Grid.Row="1" Grid.Column="1" Width="90" Height="36" HorizontalAlignment="Left" Margin="0,6" Padding="7,5" />
                         <TextBlock Grid.Row="2" Text="Wheel clicks per frame" VerticalAlignment="Center" Margin="0,8" />

@@ -87,7 +87,8 @@ public partial class PreferencesView : UserControl
         ExcludeSnapAnchorBox.IsChecked = values.ExcludeSnapAnchorFromCapture;
         ExcludedAppsList.ItemsSource = values.CaptureExcludedProcesses.ToList();
         HotkeyExcludedAppsList.ItemsSource = values.HotkeyExcludedProcesses.ToList();
-        ScrollFramesBox.Text = values.ScrollCaptureMaxFrames.ToString();
+        ScrollToEndBox.IsChecked = values.ScrollCaptureMaxFrames == 0;
+        ScrollFramesBox.Text = (values.ScrollCaptureMaxFrames == 0 ? 12 : values.ScrollCaptureMaxFrames).ToString();
         ScrollDelayBox.Text = values.ScrollCaptureDelayMs.ToString();
         ScrollClicksBox.Text = values.ScrollCaptureWheelClicks.ToString();
         RecordingFormatBox.SelectedValue = values.RecordingFormat;
@@ -295,7 +296,8 @@ public partial class PreferencesView : UserControl
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         _settings.HotkeyExcludedProcesses = HotkeyExclusionService.Normalize(HotkeyExcludedAppsList.Items.Cast<string>());
-        _settings.ScrollCaptureMaxFrames = Parse(ScrollFramesBox.Text, 2, 60, 12);
+        _settings.ScrollCaptureMaxFrames = ScrollToEndBox.IsChecked == true ? 0 :
+            Parse(ScrollFramesBox.Text, 2, ScrollingCaptureService.FrameLimit, 12);
         _settings.ScrollCaptureDelayMs = Parse(ScrollDelayBox.Text, 150, 3000, 450);
         _settings.ScrollCaptureWheelClicks = Parse(ScrollClicksBox.Text, 1, 20, 5);
         _settings.RecordingFormat = RecordingFormatBox.SelectedValue as string ?? "MP4";
@@ -412,6 +414,8 @@ public partial class PreferencesView : UserControl
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
+        var button = sender as Button;
+        if (button != null) button.IsEnabled = false;
         try
         {
             if (await UpdateWorkflowService.CheckAndRunAsync(HostWindow, AppSettings.DefaultUpdateFeedUrl, automatic: false))
@@ -419,12 +423,11 @@ public partial class PreferencesView : UserControl
         }
         catch (Exception ex)
         {
-            DiagnosticsService.Log("update", ex.Message, ex);
-            MessageBox.Show(HostWindow, LocalizationService.Format("Update check failed: {0}", ex.Message), LocalizationService.Current("SnapAnchor update"), MessageBoxButton.OK, MessageBoxImage.Information);
+            UpdateWorkflowService.ShowFailure(HostWindow, ex);
         }
         finally
         {
-            UpdateCheckScheduleService.MarkChecked(DateTimeOffset.UtcNow);
+            if (button != null) button.IsEnabled = true;
         }
     }
 

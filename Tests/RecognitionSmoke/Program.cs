@@ -25,6 +25,7 @@ internal static class Program
         AppContext.SetSwitch("Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable", true);
         RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         var isolation = Path.Combine(Path.GetTempPath(), $"snapanchor-smoke-state-{Guid.NewGuid():N}");
+        DiagnosticsService.IsolateForTests(isolation);
         Environment.SetEnvironmentVariable("SNAPANCHOR_SETTINGS_ROOT", Path.Combine(isolation, "settings"));
         Environment.SetEnvironmentVariable("SNAPANCHOR_SESSION_ROOT", Path.Combine(isolation, "session"));
         try { return await RunAsync(args); }
@@ -43,6 +44,18 @@ internal static class Program
 
     private static async Task<int> RunAsync(string[] args)
     {
+        if (args.Contains("--scroll-only", StringComparer.Ordinal))
+        {
+            ScrollCaptureSmoke.Run();
+            return 0;
+        }
+        if (args.Contains("--update-only", StringComparer.Ordinal))
+        {
+            UpdateUiSmoke.Run();
+            UpdateSecuritySmoke.Run();
+            await UpdateReliabilitySmoke.RunAsync();
+            return 0;
+        }
         if (args.Contains("--workspace-ui", StringComparer.Ordinal)) return RunSta(WorkspaceUiSmoke.Run);
         if (args.Contains("--capture-usability", StringComparer.Ordinal)) return RunSta(CaptureUsabilitySmoke.Run);
         if ((Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? string.Empty).Contains("AnnotationQa", StringComparison.OrdinalIgnoreCase))
@@ -57,6 +70,8 @@ internal static class Program
         SettingsMigrationSmoke.Run();
         ElementDetectionSmoke.Run();
         UpdateSecuritySmoke.Run();
+        ScrollCaptureSmoke.Run();
+        UpdateReliabilitySmoke.RunAsync().GetAwaiter().GetResult();
 
         var magnifierStartsHidden = RunSta(
             () => new ColorMagnifierControl().Visibility == Visibility.Collapsed);

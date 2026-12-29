@@ -1804,4 +1804,31 @@ You can review the local diagnostic log in Preferences &gt; About.</value></data
   <data name="The model timed out. Try a shorter input or a smaller model." xml:space="preserve"><value>The model timed out. Try a shorter input or a smaller model.</value></data>
   <data name="Model not found. Enter the name of an installed Ollama model." xml:space="preserve"><value>Model not found. Enter the name of an installed Ollama model.</value></data>
   <data name="Cannot reach Ollama. Start it on this PC and try again." xml:space="preserve"><value>Cannot reach Ollama. Start it on this PC and try again.</value></data>
+  <data name="An update is already in progress. Please wait for it to finish." xml:space="preserve"><value>An update is already in progress. Please wait for it to finish.</value></data>
+  <data name="The update server could not be reached. Check your connection and try again." xml:space="preserve"><value>The update server could not be reached. Check your connection and try again.</value></data>
+  <data name="The update server returned HTTP {0}. Try again later." xml:space="preserve"><value>The update server returned HTTP {0}. Try again later.</value></data>
+  <data name="Windows denied access to an update file or folder. Check your permissions and try again." xml:space="preserve"><value>Windows denied access to an update file or folder. Check your permissions and try again.</value></data>
+  <data name="An update file is in use. Close any program using it and try again." xml:space="preserve"><value>An update file is in use. Close any program using it and try again.</value></data>
+  <data name="The update timed out. Check your connection and try again." xml:space="preserve"><value>The update timed out. Check your connection and try again.</value></data>
+  <data name="The update failed. {0}" xml:space="preserve"><value>The update failed. {0}</value></data>
+  <data name="Diagnostic logs are in {0}" xml:space="preserve"><value>Diagnostic logs are in {0}</value></data>
+  <data name="Windows could not start the installer." xml:space="preserve"><value>Windows could not start the installer.</value></data>
+  <data name="Scroll to the bottom automatically" xml:space="preserve"><value>Scroll to the bottom automatically</value></data>
+  <data name="Select the scrolling list without fixed headers or footers. Press Esc to finish early." xml:space="preserve"><value>Select the scrolling list without fixed headers or footers. Press Esc to finish early.</value></data>
+  <data name="Frame limit (2–500)" xml:space="preserve"><value>Frame limit (2–500)</value></data>
+  <data name="Safety limit reached. Continue from the last visible row." xml:space="preserve"><value>Safety limit reached. Continue from the last visible row.</value></data>
+  <data name="Frame limit reached. Enable automatic scrolling in Settings." xml:space="preserve"><value>Frame limit reached. Enable automatic scrolling in Settings.</value></data>
+  <data name="Stopped by user" xml:space="preserve"><value>Stopped by user</value></data>
+  <data name="Capture size changed. Check the last row." xml:space="preserve"><value>Capture size changed. Check the last row.</value></data>
+  <data name="Checking for more rows…" xml:space="preserve"><value>Checking for more rows…</value></data>
+  <data name="No more scrolling detected" xml:space="preserve"><value>No more scrolling detected</value></data>
+  <data name="Could not find a reliable overlap" xml:space="preserve"><value>Could not find a reliable overlap</value></data>
+  <data name="{0} frames · {1}" xml:space="preserve"><value>{0} frames · {1}</value></data>
+  <data name="Part {0} · {1} frames · Esc to finish" xml:space="preserve"><value>Part {0} · {1} frames · Esc to finish</value></data>
+  <data name="This capture spans {0} PNG files. Choose a folder to save all parts in order. Cancel discards them." xml:space="preserve"><value>This capture spans {0} PNG files. Choose a folder to save all parts in order. Cancel discards them.</value></data>
+  <data name="Save all capture parts" xml:space="preserve"><value>Save all capture parts</value></data>
+  <data name="Discard all captured parts?" xml:space="preserve"><value>Discard all captured parts?</value></data>
+  <data name="Saved {0} PNG files in {1}" xml:space="preserve"><value>Saved {0} PNG files in {1}</value></data>
+  <data name="Completed" xml:space="preserve"><value>Completed</value></data>
+  <data name="Reached the bottom" xml:space="preserve"><value>Reached the bottom</value></data>
 </root>

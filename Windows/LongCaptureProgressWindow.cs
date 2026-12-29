@@ -13,11 +13,12 @@ internal sealed class LongCaptureProgressWindow : Window
     private readonly Image _preview = new() { MaxHeight = 145, Stretch = Stretch.Uniform, Margin = new Thickness(0,0,0,6) };
     internal event EventHandler? StopRequested;
 
-    internal LongCaptureProgressWindow()
+    internal LongCaptureProgressWindow(Point scrollPoint)
     {
         Title = LocalizationService.Current("SnapAnchor long capture");
-        Width = 310;
-        Height = 215;
+        Width = 340;
+        SizeToContent = SizeToContent.Height;
+        MinHeight = 215;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -31,7 +32,7 @@ internal sealed class LongCaptureProgressWindow : Window
             Text = LocalizationService.Current("Preparing long capture..."),
             Foreground = new SolidColorBrush(Color.FromRgb(28, 25, 23)),
             VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
+            TextWrapping = TextWrapping.Wrap, MinHeight = 36
         };
         var stop = new Button
         {
@@ -63,8 +64,10 @@ internal sealed class LongCaptureProgressWindow : Window
             new WindowInteropHelper(this).Handle, NativeMethods.WdaExcludeFromCapture);
         Loaded += (_, _) =>
         {
-            Left = SystemParameters.WorkArea.Right - ActualWidth - 18;
-            Top = SystemParameters.WorkArea.Bottom - ActualHeight - 18;
+            var area = SystemParameters.WorkArea;
+            var pointer = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice.Transform(scrollPoint) ?? scrollPoint;
+            Left = pointer.X > area.Left + area.Width / 2 ? area.Left + 18 : area.Right - ActualWidth - 18;
+            Top = area.Bottom - ActualHeight - 18;
         };
     }
 
@@ -76,6 +79,7 @@ internal sealed class LongCaptureProgressWindow : Window
             return;
         }
         if (progress.Preview != null) _preview.Source = progress.Preview;
-        _status.Text = LocalizationService.Format("{0}  |  kept {1}, skipped {2}", progress.Message, progress.FrameCount, progress.RejectedFrames);
+        _status.Text = progress.Message + Environment.NewLine +
+            LocalizationService.Format("Part {0} · {1} frames · Esc to finish", progress.Part, progress.FrameCount);
     }
 }

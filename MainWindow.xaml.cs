@@ -465,9 +465,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.Log("manual-update", ex.Message, ex);
-            MessageBox.Show(this, LocalizationService.Format("GitHub update check failed: {0}", ex.Message), L("SnapAnchor update"),
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            UpdateWorkflowService.ShowFailure(this, ex);
         }
     }
 
@@ -812,9 +810,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.Log("update", ex.Message, ex);
-            MessageBox.Show(this, LocalizationService.Format("Update check failed: {0}", ex.Message), L("SnapAnchor update"),
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            UpdateWorkflowService.ShowFailure(this, ex);
         }
     }
 

@@ -42,6 +42,7 @@ internal static class CaptureUsabilitySmoke
             VerifyVersionThree(root);
             VerifyRecognitionEditor();
             VerifySelectableText();
+            VerifyOcrDoubleClick();
             RenderIconCatalog();
             Console.WriteLine("CAPTURE USABILITY: edge/corner placement, complete annotation properties, monitor bounds, draggable grip, unclipped text fields, themed/responsive OCR, edited selection and cached recognition verified.");
             return 0;
@@ -603,6 +604,54 @@ internal static class CaptureUsabilitySmoke
             }
         }
         finally { menu.IsOpen = false; Drain(); }
+    }
+
+    private static void VerifyOcrDoubleClick()
+    {
+        foreach (var target in new[] { "SelectableTextLayer", "LongSelectableTextLayer", "WordMarks" })
+        {
+            var source = target == "LongSelectableTextLayer"
+                ? CaptureService.Crop(Sample(), new Int32Rect(0, 0, 140, 420)) : Sample();
+            var pin = new PinnedImageWindow(source, applyTextSelectableDefault: false) { Opacity = 0, ShowActivated = false };
+            var closed = false;
+            pin.Closed += (_, _) => closed = true;
+            try
+            {
+                pin.Show();
+                Set(pin, "_recognizedWords", Result().RecognizedWords);
+                Set(pin, "_recognizedTextSource", source);
+                Set(pin, "_selectableTextResult", Result());
+                FrameworkElement surface;
+                if (target == "WordMarks")
+                {
+                    pin.BeginRecognitionMode();
+                    var editor = (RecognitionControl)pin.FindName("InlineRecognition");
+                    surface = (FrameworkElement)editor.FindName("WordMarks");
+                    var text = (TextBox)editor.FindName("ResultBox");
+                    text.RaiseEvent(DoubleClick());
+                    Require(!closed, "double-clicking editable OCR text keeps the pin open");
+                }
+                else
+                {
+                    ((Task)Call(pin, "SetTextSelectableAsync", true)!).GetAwaiter().GetResult();
+                    surface = (FrameworkElement)pin.FindName(target);
+                }
+                Drain();
+                var click = DoubleClick();
+                surface.RaiseEvent(click);
+                Require(click.Handled && closed, $"double-clicking {target} closes the OCR pin");
+            }
+            finally { if (!closed) pin.Close(); }
+        }
+        Console.WriteLine("PIN OCR: double-click closes regular pins, long pins and preview. The text editor stays open.");
+
+        static System.Windows.Input.MouseButtonEventArgs DoubleClick()
+        {
+            var mouse = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+                Environment.TickCount, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent };
+            typeof(System.Windows.Input.MouseButtonEventArgs).GetProperty("ClickCount")!.SetValue(mouse, 2);
+            return mouse;
+        }
     }
 
     private static void VerifySelectableText()

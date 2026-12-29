@@ -4,83 +4,124 @@ using System.Windows.Media.Imaging;
 
 namespace SnapAnchor.Services;
 
-internal sealed record ScrollingCaptureProgress(int FrameCount, int RejectedFrames, string Message, BitmapSource? Preview = null);
+internal sealed record ScrollingCaptureProgress(int FrameCount, int RejectedFrames, string Message, BitmapSource? Preview = null, int Part = 1);
 internal sealed record ScrollingCaptureResult(BitmapSource Image, int FrameCount, bool Cancelled, int RejectedFrames = 0, string StopReason = "Completed", IReadOnlyList<JoinStrip>? Strips = null);
 internal sealed record JoinStrip(BitmapSource Image, int Overlap);
 
 internal static class ScrollingCaptureService
 {
     private const int EscapeKey = 0x1B;
+    internal const int FrameLimit = 500;
 
     public static Task<ScrollingCaptureResult> CaptureAsync(
         Rect screenRegion,
         AppSettings settings,
+        CaptureParts parts,
         IntPtr scrollTarget = default,
         NativeMethods.NativePoint scrollPoint = default,
         CancellationToken cancellationToken = default,
         IProgress<ScrollingCaptureProgress>? progress = null,
         Func<bool>? stopRequested = null)
-        => Task.Run(() => CaptureCoreAsync(screenRegion, settings, scrollTarget, scrollPoint, cancellationToken, progress, stopRequested), cancellationToken);
+        => Task.Run(() => CaptureCoreAsync(settings, parts, () => CaptureService.CaptureScreenRect(screenRegion),
+            (delta, system) => Scroll(scrollTarget, scrollPoint, delta, system),
+            delay => Task.Delay(delay, cancellationToken),
+            () => stopRequested?.Invoke() == true || (NativeMethods.GetAsyncKeyState(EscapeKey) & 0x8000) != 0,
+            progress, cancellationToken, position: () => ElementDetectionService.ScrollPercentAsync(
+                new Point(scrollPoint.X, scrollPoint.Y), scrollTarget)), cancellationToken);
 
-    private static async Task<ScrollingCaptureResult> CaptureCoreAsync(Rect screenRegion, AppSettings settings,
-        IntPtr scrollTarget, NativeMethods.NativePoint scrollPoint, CancellationToken cancellationToken,
-        IProgress<ScrollingCaptureProgress>? progress, Func<bool>? stopRequested)
+    internal static async Task<ScrollingCaptureResult> CaptureCoreAsync(AppSettings settings, CaptureParts parts,
+        Func<BitmapSource> capture, Action<int, bool> scroll, Func<int, Task> wait, Func<bool> stopRequested,
+        IProgress<ScrollingCaptureProgress>? progress = null, CancellationToken cancellationToken = default,
+        int? partHeight = null, Func<Task<double?>>? position = null)
     {
-        var previousPixels = PixelFrame.From(CaptureService.CaptureScreenRect(screenRegion));
+        var previousPixels = PixelFrame.From(capture());
         var segments = new List<PixelFrame> { previousPixels };
         var strips = new List<JoinStrip>();
         var extraBudget = 8 * 1024 * 1024;
         var frameCount = 1;
         var outputHeight = previousPixels.Height;
-        var maximumHeight = MaximumHeight(previousPixels.Width);
+        var maximumHeight = Math.Max(outputHeight, partHeight ?? MaximumHeight(previousPixels.Width));
         var cancelled = false;
         var rejectedFrames = 0;
         var consecutiveDuplicates = 0;
         var consecutiveAlignmentFailures = 0;
-        var stopReason = "Maximum frame count reached";
-        var maxFrames = Math.Clamp(settings.ScrollCaptureMaxFrames, 2, 60);
+        var automatic = settings.ScrollCaptureMaxFrames == 0;
+        var stopReason = automatic ? "Safety limit reached. Continue from the last visible row." : "Frame limit reached. Enable automatic scrolling in Settings.";
+        var maxFrames = automatic ? FrameLimit : Math.Clamp(settings.ScrollCaptureMaxFrames, 2, FrameLimit);
         var delay = Math.Clamp(settings.ScrollCaptureDelayMs, 150, 3000);
-        var wheelDelta = -120 * Math.Clamp(settings.ScrollCaptureWheelClicks, 1, 20);
-        var activeWheelDelta = wheelDelta;
+        // Short list panes can scroll more than one screen with the old five-click step.
+        var activeWheelDelta = -120 * Math.Clamp(settings.ScrollCaptureWheelClicks, 1, Math.Clamp(outputHeight / 160, 1, 20));
+        var lastPosition = position == null ? null : await position().ConfigureAwait(false);
+        var observedMovement = false;
+        var lastShift = 0;
+        var previousDelta = 0d;
+        var systemInput = false;
 
         progress?.Report(new ScrollingCaptureProgress(1, 0, LocalizationService.Current("Captured first frame"), Thumbnail(segments)));
-        for (var attempt = 1; frameCount < maxFrames && attempt < maxFrames * 2; attempt++)
+        while (frameCount < maxFrames)
         {
-            if (cancellationToken.IsCancellationRequested || stopRequested?.Invoke() == true ||
-                (NativeMethods.GetAsyncKeyState(EscapeKey) & 0x8000) != 0)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (stopRequested())
             {
                 cancelled = true;
                 stopReason = "Stopped by user";
                 break;
             }
-            Scroll(scrollTarget, scrollPoint, activeWheelDelta, consecutiveDuplicates > 0);
-            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-            var current = CaptureService.CaptureScreenRect(screenRegion);
-            var currentPixels = PixelFrame.From(current);
-            if (AverageDifference(previousPixels, currentPixels) < 2.4)
+            scroll(activeWheelDelta, systemInput);
+            await wait(delay).ConfigureAwait(false);
+            var currentPixels = PixelFrame.From(capture());
+            if (currentPixels.Width != previousPixels.Width || currentPixels.Height != previousPixels.Height)
+            {
+                stopReason = "Capture size changed. Check the last row.";
+                break;
+            }
+            var percent = position == null || lastPosition == null ? null : await position().ConfigureAwait(false);
+            if (percent == null) lastPosition = null;
+            var moved = percent > lastPosition;
+            var alignment = FindVerticalAlignment(previousPixels, currentPixels, cancellationToken);
+            // Wait in place before moving again so slow redraws cannot skip a full screen.
+            if (alignment is null || alignment.Shift == 0 || (observedMovement && percent == lastPosition && percent != null))
+            {
+                await wait(Math.Max(100, delay / 2)).ConfigureAwait(false);
+                currentPixels = PixelFrame.From(capture());
+                if (currentPixels.Width != previousPixels.Width || currentPixels.Height != previousPixels.Height)
+                {
+                    stopReason = "Capture size changed. Check the last row.";
+                    break;
+                }
+                if (position != null && lastPosition != null)
+                {
+                    percent = await position().ConfigureAwait(false);
+                    moved = percent > lastPosition;
+                    if (percent == null) lastPosition = null;
+                }
+                alignment = FindVerticalAlignment(previousPixels, currentPixels, cancellationToken);
+            }
+            if (observedMovement && percent != null && percent == lastPosition)
+                alignment = new VerticalAlignment(0, 0, 1);
+            // If the provider confirms motion but the pixels repeat, keep the last
+            // measured step as a fallback for visually identical rows.
+            if (moved && alignment?.Shift == 0 && lastShift > 0 && observedMovement && previousDelta > 0)
+            {
+                var scaled = (int)Math.Round(lastShift * (percent!.Value - lastPosition!.Value) / previousDelta);
+                if (scaled > 0 && scaled < currentPixels.Height)
+                    alignment = new VerticalAlignment(scaled, 0, 1);
+            }
+            if (alignment?.Shift == 0 && moved) alignment = null;
+            if (alignment?.Shift == 0)
             {
                 rejectedFrames++;
                 consecutiveDuplicates++;
-                progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames, LocalizationService.Current("Duplicate frame ignored")));
+                progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames, LocalizationService.Current("Checking for more rows…"), Part: parts.Count + 1));
                 if (consecutiveDuplicates >= 2)
                 {
-                    stopReason = "Reached the end of the scrollable content";
+                    stopReason = "No more scrolling detected";
                     break;
                 }
+                systemInput = true;
                 continue;
             }
             consecutiveDuplicates = 0;
-            var alignment = FindVerticalAlignment(previousPixels, currentPixels, cancellationToken);
-            // Animated pages sometimes have not settled at the configured
-            // delay. One stationary recapture is cheaper and more reliable
-            // than accepting a bad seam.
-            if (alignment is null)
-            {
-                await Task.Delay(Math.Max(80, delay / 2), cancellationToken).ConfigureAwait(false);
-                current = CaptureService.CaptureScreenRect(screenRegion);
-                currentPixels = PixelFrame.From(current);
-                alignment = FindVerticalAlignment(previousPixels, currentPixels, cancellationToken);
-            }
             if (alignment is null)
             {
                 rejectedFrames++;
@@ -88,11 +129,12 @@ internal static class ScrollingCaptureService
                 // Roll back the failed wheel move and retry with a smaller
                 // step. This prevents one transient mismatch from skipping a
                 // section of the page.
-                Scroll(scrollTarget, scrollPoint, -activeWheelDelta, true);
-                await Task.Delay(Math.Max(80, delay / 2), cancellationToken).ConfigureAwait(false);
-                activeWheelDelta = Math.Sign(wheelDelta) * Math.Max(120, Math.Abs(activeWheelDelta) / 2);
-                progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames, LocalizationService.Current("Unmatched frame rolled back; retrying")));
-                if (consecutiveAlignmentFailures >= 2)
+                scroll(-activeWheelDelta, systemInput);
+                await wait(delay).ConfigureAwait(false);
+                activeWheelDelta = -120 * Math.Max(1, Math.Abs(activeWheelDelta) / 240);
+                previousDelta = 0;
+                progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames, LocalizationService.Current("Unmatched frame rolled back; retrying"), Part: parts.Count + 1));
+                if (consecutiveAlignmentFailures >= 4)
                 {
                     stopReason = "Could not find a reliable overlap";
                     break;
@@ -101,23 +143,39 @@ internal static class ScrollingCaptureService
             }
             consecutiveAlignmentFailures = 0;
             cancellationToken.ThrowIfCancellationRequested();
-            var addedRows = Math.Min(alignment.Shift, maximumHeight - outputHeight);
-            if (addedRows <= 0) break;
-            var start = currentPixels.Height - alignment.Shift;
-            var extra = Math.Min(Math.Min(start, 64), extraBudget / currentPixels.Stride);
-            extraBudget -= extra * currentPixels.Stride;
-            var saved = currentPixels.Strip(start - extra, addedRows + extra);
-            strips.Add(new JoinStrip(BuildImage([saved]), extra));
+            var addedRows = alignment.Shift;
+            var start = currentPixels.Height - addedRows;
+            // Split only between complete additions. Never discard the end of a frame.
+            if (outputHeight + addedRows > maximumHeight)
+            {
+                strips.Clear();
+                parts.Append(BuildImage(segments));
+                segments.Clear();
+                outputHeight = 0;
+            }
+            if (parts.Count == 0)
+            {
+                var extra = Math.Min(Math.Min(start, 64), extraBudget / currentPixels.Stride);
+                extraBudget -= extra * currentPixels.Stride;
+                var saved = currentPixels.Strip(start - extra, addedRows + extra);
+                strips.Add(new JoinStrip(BuildImage([saved]), extra));
+            }
             segments.Add(currentPixels.Strip(start, addedRows));
             outputHeight += addedRows;
             previousPixels = currentPixels;
-            frameCount++;
-            if (Math.Abs(activeWheelDelta) < Math.Abs(wheelDelta))
-                activeWheelDelta = Math.Sign(wheelDelta) * Math.Min(Math.Abs(wheelDelta), Math.Abs(activeWheelDelta) + 120);
-            progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames, LocalizationService.Format("Captured {0} frames", frameCount), Thumbnail(segments)));
-            if (outputHeight >= maximumHeight)
+            if (moved)
             {
-                stopReason = "Reached the image size limit";
+                observedMovement = true;
+                previousDelta = percent!.Value - lastPosition!.Value;
+                lastShift = addedRows;
+                lastPosition = percent;
+            }
+            frameCount++;
+            progress?.Report(new ScrollingCaptureProgress(frameCount, rejectedFrames,
+                LocalizationService.Format("Captured {0} frames", frameCount), Thumbnail(segments), parts.Count + 1));
+            if (moved && percent >= 99.9999)
+            {
+                stopReason = "Reached the bottom";
                 break;
             }
         }
@@ -176,6 +234,7 @@ internal static class ScrollingCaptureService
             var current = PixelFrame.From(frames[index]);
             var alignment = FindVerticalAlignment(previous, current);
             if (alignment is null) break;
+            if (alignment.Shift == 0) continue;
             var rows = Math.Min(alignment.Shift, maximumHeight - totalHeight);
             segments.Add(current.Strip(current.Height - alignment.Shift, rows));
             totalHeight += rows;
@@ -184,26 +243,20 @@ internal static class ScrollingCaptureService
         return BuildImage(segments);
     }
 
-    // 64 MiB of output pixels leaves room for strips, WPF's bitmap and two capture buffers.
-    private static int MaximumHeight(int width) => Math.Min(50000, Math.Max(1, 64 * 1024 * 1024 / checked(width * 4)));
+    // Bound each bitmap independently. Taller results spill to temporary PNG parts.
+    private static int MaximumHeight(int width) => Math.Min(50000, Math.Max(1, 128 * 1024 * 1024 / checked(width * 4)));
 
     private static BitmapSource BuildImage(IReadOnlyList<PixelFrame> segments)
     {
         var width = segments.Min(segment => segment.Width);
-        var outputHeight = Math.Min(MaximumHeight(width), segments.Sum(segment => segment.Height));
-        var stride = width * 4;
-        var output = new byte[stride * outputHeight];
+        var height = segments.Sum(segment => segment.Height);
+        var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
         var destinationRow = 0;
         foreach (var segment in segments)
         {
-            var rows = Math.Min(segment.Height, outputHeight - destinationRow);
-            if (rows <= 0) break;
-            for (var row = 0; row < rows; row++)
-                Buffer.BlockCopy(segment.Bytes, row * segment.Stride, output, (destinationRow + row) * stride, stride);
-            destinationRow += rows;
+            bitmap.WritePixels(new Int32Rect(0, destinationRow, width, segment.Height), segment.Bytes, segment.Stride, 0);
+            destinationRow += segment.Height;
         }
-
-        var bitmap = BitmapSource.Create(width, destinationRow, 96, 96, PixelFormats.Bgra32, null, output, stride);
         bitmap.Freeze();
         return bitmap;
     }
@@ -218,40 +271,36 @@ internal static class ScrollingCaptureService
         var width = Math.Min(previous.Width, current.Width);
         var height = Math.Min(previous.Height, current.Height);
         if (width < 24 || height < 40) return null;
-        var minimumShift = Math.Max(8, height / 16);
-        var maximumShift = Math.Max(minimumShift, (int)(height * 0.9));
-        var coarseStep = Math.Max(1, height / 260);
-        double bestScore = double.MaxValue;
-        double secondScore = double.MaxValue;
-        var bestShift = 0;
-
-        for (var shift = minimumShift; shift <= maximumShift; shift += coarseStep)
+        // Include zero (live counters can change while the list stays still) and
+        // every small final shift. Sampling every Nth shift misses one-pixel text strokes.
+        if (previous.Bytes.AsSpan().SequenceEqual(current.Bytes)) return new VerticalAlignment(0, 0, 1);
+        var stationary = AlignmentScore(previous, current, width, height, 0);
+        if (stationary == 0) return new VerticalAlignment(0, 0, 1);
+        var scores = new List<(int Shift, double Score)>();
+        var maximumShift = Math.Min(height - 24, (int)(height * 0.9));
+        for (var shift = 1; shift <= maximumShift; shift++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var score = AlignmentScore(previous, current, width, height, shift);
-            if (!double.IsFinite(score)) continue;
+            scores.Add((shift, AlignmentScore(previous, current, width, height, shift, quick: true)));
+        }
+        double bestScore = double.PositiveInfinity, secondScore = double.PositiveInfinity;
+        var bestShift = 0;
+        foreach (var candidate in scores.OrderBy(pair => pair.Score).Take(10))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var score = AlignmentScore(previous, current, width, height, candidate.Shift);
             if (score < bestScore)
             {
                 secondScore = bestScore;
                 bestScore = score;
-                bestShift = shift;
+                bestShift = candidate.Shift;
             }
-            else if (score < secondScore && Math.Abs(shift - bestShift) > coarseStep * 2)
-                secondScore = score;
+            else secondScore = Math.Min(secondScore, score);
         }
 
-        // Refine around the coarse winner so a one-pixel text row does not
-        // leave a visible seam.
-        var refinedStart = Math.Max(minimumShift, bestShift - coarseStep);
-        var refinedEnd = Math.Min(maximumShift, bestShift + coarseStep);
-        for (var shift = refinedStart; shift <= refinedEnd; shift++)
-        {
-            var score = AlignmentScore(previous, current, width, height, shift);
-            if (score >= bestScore) continue;
-            bestScore = score;
-            bestShift = shift;
-        }
-
+        if (stationary <= bestScore * 1.12 + 0.02 && stationary < 14)
+            return new VerticalAlignment(0, stationary, 1);
+        if (bestShift == 0 || bestScore >= stationary * 0.97) return null;
         var confidence = double.IsFinite(secondScore)
             ? Math.Clamp((secondScore - bestScore) / Math.Max(1, secondScore), 0, 1)
             : 1;
@@ -262,7 +311,7 @@ internal static class ScrollingCaptureService
         return new VerticalAlignment(bestShift, bestScore, confidence);
     }
 
-    private static double AlignmentScore(PixelFrame previous, PixelFrame current, int width, int height, int shift)
+    private static double AlignmentScore(PixelFrame previous, PixelFrame current, int width, int height, int shift, bool quick = false)
     {
         var overlap = height - shift;
         if (overlap < Math.Max(24, height / 12)) return double.PositiveInfinity;
@@ -272,8 +321,14 @@ internal static class ScrollingCaptureService
         // overlap matching; bias the score toward content below that band.
         var stickySkip = Math.Min(overlap / 4, Math.Max(12, height / 10));
         var yStart = yMargin + stickySkip;
-        var xStep = Math.Max(3, width / 180);
-        var yStep = Math.Max(2, overlap / 120);
+        var xStep = Math.Max(2, width / (quick ? 48 : 180));
+        var yStep = Math.Max(1, overlap / (quick ? 38 : 120));
+        // Process names and icons are more stable than CPU and memory numbers.
+        // Give the more consistent side extra weight when both sides have texture.
+        var split = width / 2;
+        double left = 0, right = 0, leftTexture = 0, rightTexture = 0;
+        var leftCount = 0;
+        var rightCount = 0;
         double total = 0;
         double weightTotal = 0;
 
@@ -290,8 +345,10 @@ internal static class ScrollingCaptureService
                 var gradientB = Math.Abs(b - Luma(current, Math.Min(width - 1, x + xStep), y));
                 // Truncation prevents a blinking caret or small animation from
                 // dominating an otherwise exact page match.
-                rowTotal += Math.Min(64, Math.Abs(a - b));
-                rowTotal += 0.35 * Math.Min(64, Math.Abs(gradientA - gradientB));
+                var error = Math.Min(64, Math.Abs(a - b)) + 0.35 * Math.Min(64, Math.Abs(gradientA - gradientB));
+                rowTotal += error;
+                if (x < split) { left += error; leftTexture += gradientA; leftCount++; }
+                else { right += error; rightTexture += gradientA; rightCount++; }
                 rowGradient += Math.Max(gradientA, gradientB);
                 rowSamples++;
             }
@@ -300,34 +357,17 @@ internal static class ScrollingCaptureService
             total += (rowTotal / rowSamples) * textureWeight;
             weightTotal += textureWeight;
         }
-        return weightTotal <= 0 ? double.PositiveInfinity : total / weightTotal;
+        if (weightTotal <= 0) return double.PositiveInfinity;
+        var score = total / weightTotal;
+        if (leftTexture > leftCount && rightTexture > rightCount)
+            score = score * 0.35 + Math.Min(left / leftCount, right / rightCount) * 0.65;
+        return score;
     }
 
     private static int Luma(PixelFrame frame, int x, int y)
     {
         var offset = y * frame.Stride + x * 4;
         return (frame.Bytes[offset] * 29 + frame.Bytes[offset + 1] * 150 + frame.Bytes[offset + 2] * 77) >> 8;
-    }
-
-    private static double AverageDifference(PixelFrame first, PixelFrame second)
-    {
-        var width = Math.Min(first.Width, second.Width);
-        var height = Math.Min(first.Height, second.Height);
-        var xStep = Math.Max(4, width / 120);
-        var yStep = Math.Max(4, height / 90);
-        long difference = 0;
-        var samples = 0;
-        for (var y = 0; y < height; y += yStep)
-        for (var x = 0; x < width; x += xStep)
-        {
-            var a = y * first.Stride + x * 4;
-            var b = y * second.Stride + x * 4;
-            difference += Math.Abs(first.Bytes[a] - second.Bytes[b]);
-            difference += Math.Abs(first.Bytes[a + 1] - second.Bytes[b + 1]);
-            difference += Math.Abs(first.Bytes[a + 2] - second.Bytes[b + 2]);
-            samples += 3;
-        }
-        return samples == 0 ? double.MaxValue : difference / (double)samples;
     }
 
     private static void Scroll(IntPtr target, NativeMethods.NativePoint point, int wheelDelta, bool useSystemInput)
@@ -339,6 +379,13 @@ internal static class ScrollingCaptureService
             if (NativeMethods.PostMessage(target, NativeMethods.WmMouseWheel, wheelParameter, pointParameter)) return;
         }
 
+        if (target != IntPtr.Zero)
+        {
+            // A fallback wheel event follows the real pointer. Never redirect it to another window.
+            if (!NativeMethods.GetCursorPos(out var cursor) ||
+                NativeMethods.GetAncestor(NativeMethods.WindowFromPoint(cursor), NativeMethods.GaRoot) !=
+                NativeMethods.GetAncestor(target, NativeMethods.GaRoot)) return;
+        }
         var inputs = new[]
         {
             new NativeMethods.Input

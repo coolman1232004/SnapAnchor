@@ -11,7 +11,6 @@ public partial class App : System.Windows.Application
 {
     private SingleInstanceService? _singleInstance;
     private DispatcherTimer? _dailyUpdateTimer;
-    private bool _automaticUpdateCheckRunning;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -131,22 +130,13 @@ public partial class App : System.Windows.Application
 
     private async Task CheckForUpdatesAutomaticallyAsync(Window owner, AppSettings settings)
     {
-        if (_automaticUpdateCheckRunning) return;
-        _automaticUpdateCheckRunning = true;
         try
         {
-            var update = await UpdateService.CheckAsync(settings.UpdateFeedUrl);
-            if (update.UpdateAvailable && !string.IsNullOrWhiteSpace(update.DownloadUrl) && owner is MainWindow dashboard)
-                dashboard.NotifyUpdateAvailable(update);
+            await UpdateWorkflowService.CheckAndRunAsync(owner, settings.UpdateFeedUrl, automatic: true);
         }
         catch (Exception ex)
         {
-            DiagnosticsService.Log("automatic-update", ex.Message, ex);
-        }
-        finally
-        {
-            UpdateCheckScheduleService.MarkChecked(DateTimeOffset.UtcNow);
-            _automaticUpdateCheckRunning = false;
+            DiagnosticsService.Log("automatic-update", UpdateOperations.Classify(ex).ToString(), ex);
         }
     }
 

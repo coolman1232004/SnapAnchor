@@ -100,7 +100,7 @@ internal sealed class UpdateProgressWindow : Window
             var progress = new Progress<UpdateProgressInfo>(UpdateProgress);
             _prepared = await UpdateService.PrepareAsync(_update, progress, _cancellation.Token);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
         {
             _status.Text = LocalizationService.Current("The update was cancelled.");
         }

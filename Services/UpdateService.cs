@@ -86,7 +86,8 @@ internal static class UpdateService
         if (published <= current)
             return new UpdateCheckResult(false, LocalizationService.Format("SnapAnchor {0} is up to date.", current.ToString(3)));
 
-        var portable = IsPortableInstallation();
+        var portable = await UpdateOperations.RetryAsync("detect installation", @"HKCU\" + UninstallKey,
+            () => Task.FromResult(IsPortableInstallation()), cancellationToken);
         var packageKind = portable ? UpdatePackageKind.Portable : UpdatePackageKind.Installer;
         var downloadUrl = portable
             ? ResolvePackageUrl(uri, manifest.PortableDownloadUrl, manifest.PortableFile)
@@ -124,7 +125,7 @@ internal static class UpdateService
         if (update.PackageKind == UpdatePackageKind.Installer)
         {
             var preparedInstaller = new PreparedUpdate(update, package);
-            SavePending(preparedInstaller);
+            await SavePendingAsync(preparedInstaller, cancellationToken);
             return preparedInstaller;
         }
 
@@ -139,18 +140,20 @@ internal static class UpdateService
     {
         progress?.Report(new UpdateProgressInfo(UpdateProgressStage.Preparing, 0));
         var stagingDirectory = Path.Combine(UpdateRoot(), $"Portable-{update.Version}-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(stagingDirectory);
+        await UpdateOperations.FileAsync("create staging folder", stagingDirectory,
+            () => Directory.CreateDirectory(stagingDirectory), cancellationToken);
         try
         {
             await ExtractArchiveSafelyAsync(package, stagingDirectory, cancellationToken);
             var stagedExecutable = Path.Combine(stagingDirectory, "SnapAnchor.exe");
             if (!File.Exists(stagedExecutable))
                 throw new InvalidDataException(LocalizationService.Current("The portable GitHub package did not contain SnapAnchor.exe."));
-            var actualVersion = FileVersionInfo.GetVersionInfo(stagedExecutable).FileVersion ?? string.Empty;
+            var actualVersion = await UpdateOperations.RetryAsync("read staged version", stagedExecutable,
+                () => Task.FromResult(FileVersionInfo.GetVersionInfo(stagedExecutable).FileVersion ?? string.Empty), cancellationToken);
             if (!string.IsNullOrWhiteSpace(update.Version) && !actualVersion.StartsWith(update.Version + ".", StringComparison.Ordinal))
                 throw new InvalidDataException(LocalizationService.Format("The downloaded SnapAnchor version ({0}) did not match the expected version ({1}).", actualVersion, update.Version));
             var prepared = new PreparedUpdate(update, package, stagingDirectory);
-            SavePending(prepared);
+            await SavePendingAsync(prepared, cancellationToken);
             return prepared;
         }
         catch
@@ -166,7 +169,7 @@ internal static class UpdateService
         if (!Uri.TryCreate(update.DownloadUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException(LocalizationService.Current("The GitHub update package must use HTTPS."));
         var root = UpdateRoot();
-        Directory.CreateDirectory(root);
+        await UpdateOperations.FileAsync("create download folder", root, () => Directory.CreateDirectory(root), cancellationToken);
         var version = string.IsNullOrWhiteSpace(update.Version) ? "update" : update.Version;
         var fileName = update.PackageKind == UpdatePackageKind.Portable
             ? $"SnapAnchor-Portable-{version}.zip"
@@ -176,24 +179,34 @@ internal static class UpdateService
 
         if (File.Exists(finalPath))
         {
-            progress?.Report(new UpdateProgressInfo(UpdateProgressStage.Verifying, 1, new FileInfo(finalPath).Length, new FileInfo(finalPath).Length));
+            var size = await UpdateOperations.RetryAsync("read cached size", finalPath,
+                () => Task.FromResult(new FileInfo(finalPath).Length), cancellationToken);
+            progress?.Report(new UpdateProgressInfo(UpdateProgressStage.Verifying, 1, size, size));
             if (await UpdatePolicyService.HashMatchesAsync(finalPath, update.Sha256, cancellationToken)) return finalPath;
-            File.Delete(finalPath);
+            await UpdateOperations.FileAsync("remove outdated package", finalPath, () => File.Delete(finalPath), cancellationToken);
         }
 
         using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
         var total = response.Content.Headers.ContentLength ?? update.DownloadSize;
         var clock = Stopwatch.StartNew();
+        long received = 0;
         await using (var input = await response.Content.ReadAsStreamAsync(cancellationToken))
-        await using (var output = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true))
+        await using (var output = await UpdateOperations.RetryAsync("open download", temporaryPath,
+            () => Task.FromResult(new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true)), cancellationToken))
         {
             var buffer = new byte[131072];
-            long received = 0;
             int count;
             while ((count = await input.ReadAsync(buffer, cancellationToken)) > 0)
             {
-                await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
+                // A failed write may have advanced the stream. Never append the same bytes twice.
+                var offset = received;
+                await UpdateOperations.RetryAsync("write download", temporaryPath, async () =>
+                {
+                    if (output.Position != offset) output.Position = offset;
+                    await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
+                    return true;
+                }, cancellationToken);
                 received += count;
                 var fraction = total > 0 ? received / (double)total : 0;
                 var speed = clock.Elapsed.TotalSeconds > 0 ? received / clock.Elapsed.TotalSeconds : 0;
@@ -201,13 +214,16 @@ internal static class UpdateService
             }
         }
 
-        progress?.Report(new UpdateProgressInfo(UpdateProgressStage.Verifying, 1, new FileInfo(temporaryPath).Length, total));
+        progress?.Report(new UpdateProgressInfo(UpdateProgressStage.Verifying, 1, received, total));
         if (!await UpdatePolicyService.HashMatchesAsync(temporaryPath, update.Sha256, cancellationToken))
         {
-            File.Delete(temporaryPath);
+            try { File.Delete(temporaryPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { DiagnosticsService.Log("update-cleanup", temporaryPath, ex); }
             throw new InvalidDataException(LocalizationService.Current("The downloaded GitHub package failed its SHA-256 integrity check."));
         }
-        File.Move(temporaryPath, finalPath, true);
+        await UpdateOperations.FileAsync("finalize download", $"{temporaryPath} -> {finalPath}",
+            () => File.Move(temporaryPath, finalPath, true), cancellationToken);
         return finalPath;
     }
 
@@ -219,11 +235,14 @@ internal static class UpdateService
         return await DownloadPackageAsync(update, adapter, cancellationToken);
     }
 
-    internal static bool LaunchPrepared(PreparedUpdate prepared)
+    internal static async Task<bool> LaunchPreparedAsync(PreparedUpdate prepared)
     {
         if (prepared.Update.PackageKind == UpdatePackageKind.Installer)
         {
-            Process.Start(new ProcessStartInfo(prepared.PackagePath) { UseShellExecute = true });
+            var installer = new ProcessStartInfo(prepared.PackagePath) { UseShellExecute = true };
+            using var process = await StartUpdaterAsync(installer);
+            if (process is null)
+                throw new InvalidOperationException(LocalizationService.Current("Windows could not start the installer."));
             ClearPending();
             return true;
         }
@@ -236,8 +255,7 @@ internal static class UpdateService
         if (!File.Exists(stagedExecutable))
             throw new InvalidDataException(LocalizationService.Current("The prepared portable update is no longer available. Download it again."));
 
-        var backupDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SnapAnchor", "PortableRollback", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
+        var backupDirectory = Path.Combine(RollbackRoot(), DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
         var currentVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "unknown";
         var info = new ProcessStartInfo(stagedExecutable)
         {
@@ -251,21 +269,35 @@ internal static class UpdateService
         AddArgument(info, "--backup", backupDirectory);
         AddArgument(info, "--expected-version", prepared.Update.Version);
         AddArgument(info, "--previous-version", currentVersion);
-        if (!CanWriteDirectory(targetDirectory)) info.Verb = "runas";
-        if (Process.Start(info) is null)
+        try
+        {
+            await UpdateOperations.FileAsync("check installation folder", targetDirectory, () => ProbeDirectory(targetDirectory));
+        }
+        catch (UnauthorizedAccessException) { info.Verb = "runas"; }
+        using var helper = await StartUpdaterAsync(info);
+        if (helper is null)
             throw new InvalidOperationException(LocalizationService.Current("Windows could not start the portable update helper."));
         ClearPending();
         return true;
     }
 
-    internal static bool HasPendingUpdate(UpdateCheckResult update) =>
-        TryReadPending(update, out _);
+    internal static bool HasPendingUpdate(UpdateCheckResult update)
+    {
+        try { return ReadPending(update) != null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DiagnosticsService.Log("update-pending", Path.Combine(UpdateRoot(), PendingFileName), ex);
+            return false;
+        }
+    }
 
     internal static async Task<PreparedUpdate?> TryLoadPendingAsync(
         UpdateCheckResult update,
         CancellationToken cancellationToken = default)
     {
-        if (!TryReadPending(update, out var data)) return null;
+        var data = await UpdateOperations.RetryAsync("read pending update", Path.Combine(UpdateRoot(), PendingFileName),
+            () => Task.FromResult(ReadPending(update)), cancellationToken);
+        if (data is null) return null;
         if (!await UpdatePolicyService.HashMatchesAsync(data.PackagePath, update.Sha256, cancellationToken))
         {
             ClearPending();
@@ -281,34 +313,33 @@ internal static class UpdateService
         return await PreparePortablePackageAsync(update, data.PackagePath, progress: null, cancellationToken);
     }
 
-    private static bool TryReadPending(UpdateCheckResult update, out PendingUpdateData data)
+    private static PendingUpdateData? ReadPending(UpdateCheckResult update)
     {
-        data = null!;
+        var path = Path.Combine(UpdateRoot(), PendingFileName);
+        if (!File.Exists(path)) return null;
         try
         {
-            var path = Path.Combine(UpdateRoot(), PendingFileName);
-            if (!File.Exists(path)) return false;
-            data = JsonSerializer.Deserialize<PendingUpdateData>(File.ReadAllText(path), JsonOptions)!;
-            if (data is null || !data.Version.Equals(update.Version, StringComparison.OrdinalIgnoreCase) ||
+            var data = JsonSerializer.Deserialize<PendingUpdateData>(File.ReadAllText(path), JsonOptions);
+            if (data is null || !string.Equals(data.Version, update.Version, StringComparison.OrdinalIgnoreCase) ||
                 data.PackageKind != update.PackageKind || !IsUnderUpdateRoot(data.PackagePath) || !File.Exists(data.PackagePath))
-                return false;
-            if (update.PackageKind == UpdatePackageKind.Portable &&
-                !IsUnderUpdateRoot(data.StagingDirectory))
-                return false;
-            return true;
+                return null;
+            if (update.PackageKind == UpdatePackageKind.Portable && !IsUnderUpdateRoot(data.StagingDirectory))
+                return null;
+            return data;
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or ArgumentException or FileNotFoundException or DirectoryNotFoundException)
         {
-            return false;
+            DiagnosticsService.Log("update-pending", path, ex);
+            return null;
         }
     }
 
-    internal static void SavePending(PreparedUpdate prepared)
+    internal static Task SavePendingAsync(PreparedUpdate prepared, CancellationToken token = default)
     {
-        Directory.CreateDirectory(UpdateRoot());
+        var path = Path.Combine(UpdateRoot(), PendingFileName);
         var data = new PendingUpdateData(prepared.Update.Version, prepared.Update.PackageKind,
             prepared.PackagePath, prepared.StagingDirectory, DateTime.UtcNow);
-        AtomicFileService.WriteJson(Path.Combine(UpdateRoot(), PendingFileName), data);
+        return UpdateOperations.FileAsync("save pending update", path, () => AtomicFileService.WriteJson(path, data), token);
     }
 
     internal static void ClearPending()
@@ -327,7 +358,7 @@ internal static class UpdateService
                 foreach (var directory in Directory.EnumerateDirectories(root, "Portable-*"))
                     if (Directory.GetCreationTimeUtc(directory) < DateTime.UtcNow.AddDays(-7)) TryDeleteDirectory(directory);
 
-            var rollbackRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnapAnchor", "PortableRollback");
+            var rollbackRoot = RollbackRoot();
             if (Directory.Exists(rollbackRoot))
                 foreach (var directory in Directory.EnumerateDirectories(rollbackRoot).OrderByDescending(Directory.GetCreationTimeUtc).Skip(2))
                     TryDeleteDirectory(directory);
@@ -363,22 +394,28 @@ internal static class UpdateService
         info.ArgumentList.Add(value);
     }
 
-    private static bool CanWriteDirectory(string directory)
+    private static Task<Process?> StartUpdaterAsync(ProcessStartInfo info)
     {
-        try
+        // Never repeat a Windows elevation prompt.
+        if (info.Verb == "runas")
         {
-            var probe = Path.Combine(directory, $".snapanchor-write-{Guid.NewGuid():N}.tmp");
-            File.WriteAllText(probe, string.Empty);
-            File.Delete(probe);
-            return true;
+            try { return Task.FromResult(Process.Start(info)); }
+            catch (Exception ex) { DiagnosticsService.Log("update-launch", info.FileName, ex); throw; }
         }
-        catch { return false; }
+        return UpdateOperations.RetryAsync("launch updater", info.FileName, () => Task.FromResult(Process.Start(info)));
+    }
+
+    private static void ProbeDirectory(string directory)
+    {
+        var probe = Path.Combine(directory, $".snapanchor-write-{Guid.NewGuid():N}.tmp");
+        using var file = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
     }
 
     private static async Task ExtractArchiveSafelyAsync(string archivePath, string destination, CancellationToken cancellationToken)
     {
         var root = Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        await using var input = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true);
+        await using var input = await UpdateOperations.RetryAsync("open portable archive", archivePath,
+            () => Task.FromResult(new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true)), cancellationToken);
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: false);
         foreach (var entry in archive.Entries)
         {
@@ -386,11 +423,15 @@ internal static class UpdateService
             var path = Path.GetFullPath(Path.Combine(root, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
             if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(LocalizationService.Current("The portable update contained an unsafe path."));
-            if (string.IsNullOrEmpty(entry.Name)) { Directory.CreateDirectory(path); continue; }
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await using var source = entry.Open();
-            await using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true);
-            await source.CopyToAsync(output, cancellationToken);
+            await UpdateOperations.RetryAsync("extract portable file", path, async () =>
+            {
+                if (string.IsNullOrEmpty(entry.Name)) { Directory.CreateDirectory(path); return true; }
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await using var source = entry.Open();
+                await using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 131072, true);
+                await source.CopyToAsync(output, cancellationToken);
+                return true;
+            }, cancellationToken);
         }
     }
 
@@ -413,8 +454,8 @@ internal static class UpdateService
         try { if (Directory.Exists(path)) Directory.Delete(path, true); } catch { }
     }
 
-    internal static string UpdateRoot() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnapAnchor", "Updates");
+    internal static string UpdateRoot() => Path.Combine(DiagnosticsService.DataDirectory, "Updates");
+    private static string RollbackRoot() => Path.Combine(DiagnosticsService.DataDirectory, "PortableRollback");
 
     private sealed record PendingUpdateData(string Version, UpdatePackageKind PackageKind,
         string PackagePath, string StagingDirectory, DateTime PreparedUtc);

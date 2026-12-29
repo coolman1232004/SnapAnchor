@@ -65,7 +65,7 @@ Press **Print Screen**, drag a region and press **Enter** to copy. The toolbar m
 
 **Remember export settings** saves one reusable preset, including the quick-save folder option and optional clipboard copy for a single image. Check the preview and press **Export** to write files. Private captures skip the saved watermark and start with quick-save and clipboard copy off.
 
-**Pins and recording** support arranging pins per monitor, snapping nearby pins together and optionally folding pins at the top edge. Scrolling capture lets you inspect and adjust individual joins. Optional recording guides show the pointer and held Ctrl, Alt and Shift keys. They skip window-only MP4 recordings.
+**Pins and recording** support arranging pins per monitor, snapping nearby pins together and optionally folding pins at the top edge. For scrolling capture, start at the first row you want and select the moving list without fixed headers or footers. The default follows the list until scrolling stops, with a safety limit of 500 frames. Press **Esc** or **Stop** to finish early. The old default of 12 frames switches to automatic mode on upgrade. Set a manual cap under **Settings → Capture** if needed. You can inspect and adjust joins in a single image. Very large captures prompt for a folder and save consecutive numbered PNG files, then copy the file list to the clipboard. Optional recording guides show the pointer and held Ctrl, Alt and Shift keys. They skip window-only MP4 recordings.
 
 **History indexing** is off by default. When enabled, it runs OCR locally on new saved screenshots up to 16 megapixels and stores the text in History. Private captures bypass History. A busy queue may skip images. Turning indexing off leaves previously recognized text in place.
 
@@ -172,6 +172,8 @@ In **Settings**, type a setting name to narrow down the categories. **Restore de
 **More → Translate text** opens a review window with the selected OCR text or the entire result. Translation requires a running [LibreTranslate-compatible service](https://docs.libretranslate.com/guides/api_usage/) with the desired language models. The installer includes no translation server or translation models. The initial endpoint is `http://127.0.0.1:5000/translate`. Change the destination language, review the text, then choose **Translate**. A remote HTTPS endpoint requires confirmation for every request. Only the text, translation parameters and any entered API key are sent. The image stays on the device. Private capture accepts only a loopback IP address. Use a local service you trust. To preview translated lines on the screenshot, keep the original OCR text intact and use a server that accepts an array of strings in the `q` field.
 
 On a focused pin, press **Ctrl+C** to copy selected OCR text or, with no text selected, the image. **Ctrl+S** saves the image. Use **E** to annotate, **C** to crop and **R** to recognize text or codes. Right-click to find the same actions and open **Pin options** for locking, thumbnails and click-through.
+
+With OCR enabled, drag across words to select text. Double-click the pinned image or the OCR image preview to close the pin. Double-clicking in the editable text box still selects a word.
 
 Pinned images support mouse-wheel resizing (including while their toolbar is open), `Ctrl` + wheel opacity, right-click tools, and double-click close. Preferences can change the hotkeys, toolbar layout, output folders, OCR defaults, pin behaviour, recording options, and capture hints.
 

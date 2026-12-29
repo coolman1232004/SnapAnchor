@@ -1804,4 +1804,31 @@
   <data name="The model timed out. Try a shorter input or a smaller model." xml:space="preserve"><value>模型回應逾時。請縮短輸入內容或改用較小的模型。</value></data>
   <data name="Model not found. Enter the name of an installed Ollama model." xml:space="preserve"><value>找不到模型。請輸入本機已安裝的 Ollama 模型名稱。</value></data>
   <data name="Cannot reach Ollama. Start it on this PC and try again." xml:space="preserve"><value>無法連線至 Ollama。請在這部電腦啟動 Ollama 後再試。</value></data>
+  <data name="An update is already in progress. Please wait for it to finish." xml:space="preserve"><value>正在檢查或安裝更新，請稍候。</value></data>
+  <data name="The update server could not be reached. Check your connection and try again." xml:space="preserve"><value>無法連線至更新伺服器。請檢查網絡連線後再試。</value></data>
+  <data name="The update server returned HTTP {0}. Try again later." xml:space="preserve"><value>更新伺服器回傳 HTTP {0}，請稍後再試。</value></data>
+  <data name="Windows denied access to an update file or folder. Check your permissions and try again." xml:space="preserve"><value>Windows 拒絕存取更新檔案或資料夾。請檢查存取權限後再試。</value></data>
+  <data name="An update file is in use. Close any program using it and try again." xml:space="preserve"><value>更新檔案正被佔用。請關閉使用該檔案的程式後再試。</value></data>
+  <data name="The update timed out. Check your connection and try again." xml:space="preserve"><value>更新連線逾時。請檢查網絡連線後再試。</value></data>
+  <data name="The update failed. {0}" xml:space="preserve"><value>更新失敗。{0}</value></data>
+  <data name="Diagnostic logs are in {0}" xml:space="preserve"><value>診斷記錄位於 {0}</value></data>
+  <data name="Windows could not start the installer." xml:space="preserve"><value>Windows 無法啟動安裝程式。</value></data>
+  <data name="Scroll to the bottom automatically" xml:space="preserve"><value>自動捲動至底部</value></data>
+  <data name="Select the scrolling list without fixed headers or footers. Press Esc to finish early." xml:space="preserve"><value>請只選取可捲動的清單，避開固定的頁首及頁尾。按 Esc 可提早完成。</value></data>
+  <data name="Frame limit (2–500)" xml:space="preserve"><value>幀數上限（2–500）</value></data>
+  <data name="Safety limit reached. Continue from the last visible row." xml:space="preserve"><value>已達安全上限，請從最後可見的一行繼續擷取。</value></data>
+  <data name="Frame limit reached. Enable automatic scrolling in Settings." xml:space="preserve"><value>已達幀數上限。可在設定中啟用自動捲動至底部。</value></data>
+  <data name="Stopped by user" xml:space="preserve"><value>已手動停止</value></data>
+  <data name="Capture size changed. Check the last row." xml:space="preserve"><value>擷取範圍大小已改變，請檢查最後一行。</value></data>
+  <data name="Checking for more rows…" xml:space="preserve"><value>正在檢查下方是否還有內容…</value></data>
+  <data name="No more scrolling detected" xml:space="preserve"><value>未再偵測到捲動</value></data>
+  <data name="Could not find a reliable overlap" xml:space="preserve"><value>無法準確拼接，請檢查最後一行</value></data>
+  <data name="{0} frames · {1}" xml:space="preserve"><value>共 {0} 幀 · {1}</value></data>
+  <data name="Part {0} · {1} frames · Esc to finish" xml:space="preserve"><value>第 {0} 段 · 共 {1} 幀 · 按 Esc 完成</value></data>
+  <data name="This capture spans {0} PNG files. Choose a folder to save all parts in order. Cancel discards them." xml:space="preserve"><value>長截圖已分為 {0} 張 PNG。請選擇資料夾按順序儲存全部圖片。取消會捨棄全部圖片。</value></data>
+  <data name="Save all capture parts" xml:space="preserve"><value>儲存所有長截圖片段</value></data>
+  <data name="Discard all captured parts?" xml:space="preserve"><value>要捨棄全部已擷取的圖片嗎？</value></data>
+  <data name="Saved {0} PNG files in {1}" xml:space="preserve"><value>已將 {0} 張 PNG 儲存至 {1}</value></data>
+  <data name="Completed" xml:space="preserve"><value>已完成</value></data>
+  <data name="Reached the bottom" xml:space="preserve"><value>已捲動至底部</value></data>
 </root>

@@ -9,9 +9,16 @@ namespace SnapAnchor.Services;
 internal static class DiagnosticsService
 {
     private static readonly object Sync = new();
-    private static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnapAnchor", "Diagnostics");
-    private static readonly string MarkerPath = Path.Combine(Root, "running.lock");
+    internal static string DataDirectory { get; private set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnapAnchor");
+    private static string Root => Path.Combine(DataDirectory, "Diagnostics");
+    private static string MarkerPath => Path.Combine(Root, "running.lock");
+
+    internal static void IsolateForTests(string root)
+    {
+        if (_started || _logPath.Length != 0) throw new InvalidOperationException("Diagnostics already initialized.");
+        DataDirectory = Path.GetFullPath(root);
+    }
     private static string _logPath = string.Empty;
     private static bool _started;
 

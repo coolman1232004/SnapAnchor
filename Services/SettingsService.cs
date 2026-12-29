@@ -6,7 +6,7 @@ namespace SnapAnchor.Services;
 public sealed class AppSettings
 {
     public const string DefaultUpdateFeedUrl = "https://github.com/coolman1232004/SnapAnchor/releases/latest/download/release.json";
-    internal const int CurrentSettingsSchemaVersion = 2;
+    internal const int CurrentSettingsSchemaVersion = 3;
 
     public int SettingsSchemaVersion { get; set; }
     public string CaptureHotkey { get; set; } = "PrintScreen";
@@ -89,7 +89,7 @@ public sealed class AppSettings
     /// </summary>
     public bool PreferDxgiCapture { get; set; }
     public string UpdateFeedUrl { get; set; } = DefaultUpdateFeedUrl;
-    public int ScrollCaptureMaxFrames { get; set; } = 12;
+    public int ScrollCaptureMaxFrames { get; set; } // Zero scrolls until the content stops moving.
     public int ScrollCaptureDelayMs { get; set; } = 450;
     public int ScrollCaptureWheelClicks { get; set; } = 5;
     public Dictionary<string, ToolAppearance> ToolAppearances { get; set; } = [];
@@ -239,6 +239,11 @@ internal static class SettingsService
         // once before the new property becomes authoritative.
         if (settings.SettingsSchemaVersion < 2)
             settings.EnableColorMagnifier = settings.ShowColorSampler;
+        // The previous default stopped after the initial image and eleven wheel movements.
+        if (settings.SettingsSchemaVersion < 3 && settings.ScrollCaptureMaxFrames == 12)
+            settings.ScrollCaptureMaxFrames = 0;
+        if (settings.ScrollCaptureMaxFrames != 0)
+            settings.ScrollCaptureMaxFrames = Math.Clamp(settings.ScrollCaptureMaxFrames, 2, ScrollingCaptureService.FrameLimit);
         settings.SettingsSchemaVersion = AppSettings.CurrentSettingsSchemaVersion;
         // The original text tool stored its default as Segoe UI at 16 px. Move
         // that untouched legacy default to the Paint-like Calibri 11 preset,

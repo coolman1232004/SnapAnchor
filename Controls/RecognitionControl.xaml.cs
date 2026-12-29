@@ -242,6 +242,8 @@ public partial class RecognitionControl : UserControl
     internal event EventHandler<RecognitionCompletedEventArgs>? RecognitionCompleted;
     internal event EventHandler? Cancelled;
 
+    internal event EventHandler? PreviewDoubleClicked;
+
     public RecognitionControl()
     {
         ApplicationThemeService.EnsureResources(this);

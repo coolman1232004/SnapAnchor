@@ -49,13 +49,15 @@ public partial class CaptureOverlayWindow
                 NativeMethods.SetForegroundWindow(root == IntPtr.Zero ? scrollTarget : root);
             }
             await Task.Delay(140);
-            progressWindow = new LongCaptureProgressWindow();
+            progressWindow = new LongCaptureProgressWindow(new Point(centerX, centerY));
             progressWindow.StopRequested += (_, _) => Volatile.Write(ref stopRequested, true);
             progressWindow.Show();
             var progress = new Progress<ScrollingCaptureProgress>(item => progressWindow?.Report(item));
+            using var parts = new CaptureParts();
             var result = await ScrollingCaptureService.CaptureAsync(
                 screenRegion,
                 _settings,
+                parts,
                 scrollTarget,
                 scrollPoint,
                 progress: progress,
@@ -65,6 +67,13 @@ public partial class CaptureOverlayWindow
             NativeMethods.SetCursorPos(originalCursor.X, originalCursor.Y);
             if (result.FrameCount <= 1 && !result.Cancelled)
                 throw new InvalidOperationException(L("The selected content did not scroll. Place the pointer over a scrollable page and try again."));
+            if (parts.Count > 0)
+            {
+                await Task.Run(() => parts.Append(result.Image));
+                if (!await SaveLongCapturePartsAsync(parts, result)) { Show(); Activate(); return; }
+                Close();
+                return;
+            }
             if (result.Strips is { Count: > 0 })
             {
                 var review = new JoinReviewWindow(result);
@@ -93,6 +102,42 @@ public partial class CaptureOverlayWindow
         {
             progressWindow?.Close();
             _longCaptureRunning = false;
+        }
+    }
+
+    private static async Task<bool> SaveLongCapturePartsAsync(CaptureParts parts, ScrollingCaptureResult result)
+    {
+        var title = L("SnapAnchor long capture");
+        var summary = LocalizationService.Format("{0} frames · {1}", result.FrameCount, L(result.StopReason));
+        var hint = LocalizationService.Format("This capture spans {0} PNG files. Choose a folder to save all parts in order. Cancel discards them.", parts.Count);
+        if (MessageBox.Show(summary + "\n\n" + hint, title, MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
+            return false;
+        while (true)
+        {
+            var folder = new OpenFolderDialog { Title = L("Save all capture parts") };
+            if (folder.ShowDialog() != true)
+            {
+                if (MessageBox.Show(L("Discard all captured parts?"), title, MessageBoxButton.YesNo, MessageBoxImage.Question,
+                        MessageBoxResult.No) == MessageBoxResult.Yes) return false;
+                continue;
+            }
+            string[] files;
+            try { files = await Task.Run(() => parts.Save(folder.FolderName)); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                continue;
+            }
+            var message = LocalizationService.Format("Saved {0} PNG files in {1}", files.Length, Path.GetDirectoryName(files[0]));
+            try
+            {
+                var paths = new System.Collections.Specialized.StringCollection();
+                paths.AddRange(files);
+                ClipboardWriter.SetFileDropList(paths);
+            }
+            catch (Exception ex) { message += "\n" + ex.Message; }
+            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return true;
         }
     }
 

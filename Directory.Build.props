@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Single source of truth for every SnapAnchor binary and release package. -->
-    <SnapAnchorVersion>3.0.0</SnapAnchorVersion>
+    <SnapAnchorVersion>3.0.2</SnapAnchorVersion>
     <SnapAnchorMinimumWindowsBuild>17763</SnapAnchorMinimumWindowsBuild>
     <Version>$(SnapAnchorVersion)</Version>
     <AssemblyVersion>$(SnapAnchorVersion).0</AssemblyVersion>

@@ -74,8 +74,10 @@ internal static class PortableUpdateService
     internal static async Task<PortableUpdateResult> ApplyAsync(PortableUpdateRequest request,
         IProgress<PortableUpdateProgress>? progress = null, CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(UpdateService.UpdateRoot());
-        Directory.CreateDirectory(request.BackupDirectory);
+        await UpdateOperations.FileAsync("create update folder", UpdateService.UpdateRoot(),
+            () => Directory.CreateDirectory(UpdateService.UpdateRoot()), cancellationToken);
+        await UpdateOperations.FileAsync("create rollback folder", request.BackupDirectory,
+            () => Directory.CreateDirectory(request.BackupDirectory), cancellationToken);
         var logPath = Path.Combine(UpdateService.UpdateRoot(), "portable-update.log");
         var resultPath = Path.Combine(UpdateService.UpdateRoot(), "last-update-result.json");
         var backupFiles = Path.Combine(request.BackupDirectory, "Files");
@@ -86,16 +88,19 @@ internal static class PortableUpdateService
             Log(logPath, $"Preparing portable update {request.PreviousVersion} -> {request.ExpectedVersion}.");
             progress?.Report(new PortableUpdateProgress(LocalizationService.Current("Waiting for SnapAnchor to close..."), 0.03));
             await WaitForParentAsync(request.ParentProcessId, cancellationToken);
-            ValidateRequest(request);
+            await UpdateOperations.FileAsync("check portable folder", request.TargetDirectory,
+                () => ValidateRequest(request), cancellationToken);
 
-            var sourceFiles = LoadManagedFiles(request.SourceDirectory, requireExisting: true);
-            var previousFiles = LoadManagedFiles(request.TargetDirectory, requireExisting: false);
+            var sourceFiles = await UpdateOperations.RetryAsync("read new manifest", Path.Combine(request.SourceDirectory, PackageManifestName),
+                () => Task.FromResult(LoadManagedFiles(request.SourceDirectory, requireExisting: true)), cancellationToken);
+            var previousFiles = await UpdateOperations.RetryAsync("read previous manifest", Path.Combine(request.TargetDirectory, PackageManifestName),
+                () => Task.FromResult(LoadManagedFiles(request.TargetDirectory, requireExisting: false)), cancellationToken);
             var newSet = sourceFiles.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var obsolete = DetermineObsoleteFiles(previousFiles, newSet, request.TargetDirectory);
             EnsureFreeSpace(request, sourceFiles);
 
             progress?.Report(new PortableUpdateProgress(LocalizationService.Current("Creating rollback backup..."), 0.1));
-            Directory.CreateDirectory(backupFiles);
+            await UpdateOperations.FileAsync("create backup folder", backupFiles, () => Directory.CreateDirectory(backupFiles), cancellationToken);
             foreach (var relative in sourceFiles.Concat(obsolete).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -103,8 +108,14 @@ internal static class PortableUpdateService
                 if (File.Exists(target))
                 {
                     var backup = SafeCombine(backupFiles, relative);
-                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
-                    try { File.Copy(target, backup, true); }
+                    try
+                    {
+                        await UpdateOperations.FileAsync("back up portable file", $"{target} -> {backup}", () =>
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                            File.Copy(target, backup, true);
+                        }, cancellationToken);
+                    }
                     catch (Exception ex) { throw new IOException($"Could not back up '{relative}'.", ex); }
                     backedUpFiles.Add(relative);
                 }
@@ -113,8 +124,10 @@ internal static class PortableUpdateService
                     createdFiles.Add(relative);
                 }
             }
-            AtomicFileService.WriteJson(Path.Combine(request.BackupDirectory, "rollback.json"),
-                new RollbackManifest(request.ExpectedVersion, request.TargetDirectory, backedUpFiles.ToList(), createdFiles, DateTime.UtcNow));
+            var rollbackPath = Path.Combine(request.BackupDirectory, "rollback.json");
+            var manifest = new RollbackManifest(request.ExpectedVersion, request.TargetDirectory, backedUpFiles.ToList(), createdFiles, DateTime.UtcNow);
+            await UpdateOperations.FileAsync("save rollback manifest", rollbackPath,
+                () => AtomicFileService.WriteJson(rollbackPath, manifest), cancellationToken);
 
             for (var index = 0; index < sourceFiles.Count; index++)
             {
@@ -122,7 +135,7 @@ internal static class PortableUpdateService
                 var relative = sourceFiles[index];
                 var source = SafeCombine(request.SourceDirectory, relative);
                 var target = SafeCombine(request.TargetDirectory, relative);
-                try { CopyAtomically(source, target); }
+                try { await UpdateOperations.FileAsync("replace portable file", target, () => CopyAtomically(source, target), cancellationToken); }
                 catch (Exception ex) { throw new IOException($"Could not replace '{relative}'.", ex); }
                 var fraction = 0.16 + (index + 1d) / Math.Max(1, sourceFiles.Count) * 0.7;
                 progress?.Report(new PortableUpdateProgress(LocalizationService.Current("Installing updated files..."), fraction));
@@ -132,21 +145,22 @@ internal static class PortableUpdateService
                 var target = SafeCombine(request.TargetDirectory, relative);
                 if (File.Exists(target))
                 {
-                    try { File.Delete(target); }
+                    try { await UpdateOperations.FileAsync("remove obsolete file", target, () => File.Delete(target), cancellationToken); }
                     catch (Exception ex) { throw new IOException($"Could not remove obsolete file '{relative}'.", ex); }
                 }
             }
 
             progress?.Report(new PortableUpdateProgress(LocalizationService.Current("Verifying the updated version..."), 0.92));
             var targetExe = Path.Combine(request.TargetDirectory, "SnapAnchor.exe");
-            var actualVersion = FileVersionInfo.GetVersionInfo(targetExe).FileVersion ?? string.Empty;
+            var actualVersion = await UpdateOperations.RetryAsync("read installed version", targetExe,
+                () => Task.FromResult(FileVersionInfo.GetVersionInfo(targetExe).FileVersion ?? string.Empty), cancellationToken);
             if (!actualVersion.StartsWith(request.ExpectedVersion + ".", StringComparison.Ordinal))
                 throw new InvalidDataException($"Updated version {actualVersion} did not match {request.ExpectedVersion}.");
 
             var successMessage = LocalizationService.Format("SnapAnchor was updated from {0} to {1}.", request.PreviousVersion, request.ExpectedVersion);
             Log(logPath, successMessage + $" Rollback: {request.BackupDirectory}");
             var result = new UpdateOutcome(true, request.PreviousVersion, request.ExpectedVersion, successMessage, logPath, request.BackupDirectory);
-            AtomicFileService.WriteJson(resultPath, result);
+            await WriteResultAsync(resultPath, result, logPath);
             progress?.Report(new PortableUpdateProgress(LocalizationService.Current("Update completed. Restarting SnapAnchor..."), 1));
             return new PortableUpdateResult(true, successMessage, logPath, resultPath);
         }
@@ -154,11 +168,16 @@ internal static class PortableUpdateService
         {
             Log(logPath, "Portable update failed: " + ex);
             progress?.Report(new PortableUpdateProgress(LocalizationService.Current("Update failed. Restoring the previous version..."), 0.94));
-            var rollbackError = RestoreRollback(request, backupFiles, backedUpFiles, createdFiles, logPath);
-            var message = rollbackError is null ? ex.Message : ex.Message + Environment.NewLine + rollbackError.Message;
+            var rollbackError = await RestoreRollbackAsync(request, backupFiles, backedUpFiles, createdFiles, logPath);
+            var message = ex is TimeoutException ? ex.Message : UpdateOperations.Describe(ex);
+            if (rollbackError != null) message += Environment.NewLine + rollbackError.Message;
             var result = new UpdateOutcome(false, request.PreviousVersion, request.ExpectedVersion, message, logPath, request.BackupDirectory);
-            AtomicFileService.WriteJson(resultPath, result);
-            progress?.Report(new PortableUpdateProgress(LocalizationService.Current("The previous version was restored. Reopening SnapAnchor..."), 1));
+            if (!await WriteResultAsync(resultPath, result, logPath))
+            {
+                resultPath = Path.Combine(request.BackupDirectory, "update-failure.json");
+                await WriteResultAsync(resultPath, result, logPath);
+            }
+            if (rollbackError == null) progress?.Report(new PortableUpdateProgress(LocalizationService.Current("The previous version was restored. Reopening SnapAnchor..."), 1));
             var retryAsAdministrator = ShouldRetryAsAdministrator(ex, rollbackError,
                 ElevationService.IsCurrentProcessElevated());
             if (retryAsAdministrator)
@@ -317,7 +336,7 @@ internal static class PortableUpdateService
         Directory.CreateDirectory(request.TargetDirectory);
         var probe = Path.Combine(request.TargetDirectory, $".snapanchor-update-{Guid.NewGuid():N}.tmp");
         try { File.WriteAllText(probe, string.Empty); }
-        catch (Exception ex) { throw new UnauthorizedAccessException(LocalizationService.Current("The portable SnapAnchor folder is not writable."), ex); }
+        catch (UnauthorizedAccessException ex) { throw new UnauthorizedAccessException(LocalizationService.Current("The portable SnapAnchor folder is not writable."), ex); }
         finally { try { File.Delete(probe); } catch { } }
     }
 
@@ -373,7 +392,22 @@ internal static class PortableUpdateService
         finally { try { File.Delete(temporary); } catch { } }
     }
 
-    private static Exception? RestoreRollback(PortableUpdateRequest request, string backupRoot,
+    private static async Task<bool> WriteResultAsync(string path, UpdateOutcome result, string logPath)
+    {
+        // A locked report must not roll back an already verified installation.
+        try
+        {
+            await UpdateOperations.FileAsync("save update result", path, () => AtomicFileService.WriteJson(path, result));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log(logPath, ex.ToString());
+            return false;
+        }
+    }
+
+    private static async Task<Exception?> RestoreRollbackAsync(PortableUpdateRequest request, string backupRoot,
         IEnumerable<string> backedUpFiles, IEnumerable<string> createdFiles, string logPath)
     {
         try
@@ -381,13 +415,13 @@ internal static class PortableUpdateService
             foreach (var relative in createdFiles)
             {
                 var target = SafeCombine(request.TargetDirectory, relative);
-                if (File.Exists(target)) File.Delete(target);
+                if (File.Exists(target)) await UpdateOperations.FileAsync("undo new file", target, () => File.Delete(target));
             }
             foreach (var relative in backedUpFiles)
             {
                 var backup = SafeCombine(backupRoot, relative);
                 var target = SafeCombine(request.TargetDirectory, relative);
-                if (File.Exists(backup)) CopyAtomically(backup, target);
+                if (File.Exists(backup)) await UpdateOperations.FileAsync("restore backup", target, () => CopyAtomically(backup, target));
             }
             Log(logPath, "Rollback completed.");
             return null;

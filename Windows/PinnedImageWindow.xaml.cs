@@ -159,6 +159,7 @@ public partial class PinnedImageWindow : Window
         };
         Closed += (_, _) =>
         {
+            if (_inlineMode == "Recognize") InlineRecognition.CancelCurrent();
             _annotationOverlay?.Close();
             _annotationOverlay = null;
             _zoomBadgeTimer.Stop();
@@ -177,6 +178,10 @@ public partial class PinnedImageWindow : Window
         InlineEditor.Cancelled += (_, _) => ExitInlineMode();
         InlineCrop.Applied += ApplyCroppedImage;
         InlineCrop.Cancelled += (_, _) => ExitInlineMode();
+        InlineRecognition.PreviewDoubleClicked += (_, _) =>
+        {
+            if (_inlineMode == "Recognize") Close();
+        };
         InlineRecognition.RecognitionCompleted += Recognition_Completed;
         InlineRecognition.Cancelled += (_, _) => ExitInlineMode();
         Loaded += async (_, _) =>

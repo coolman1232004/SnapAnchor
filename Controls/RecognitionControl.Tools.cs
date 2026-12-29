@@ -71,6 +71,12 @@ public partial class RecognitionControl
 
     private void Word_Click(object sender, MouseButtonEventArgs e)
     {
+        if (e.ClickCount == 2 && PreviewDoubleClicked != null)
+        {
+            e.Handled = true;
+            PreviewDoubleClicked.Invoke(this, EventArgs.Empty);
+            return;
+        }
         var point = e.GetPosition(WordMarks);
         foreach (var (offset, word) in _locations)
             if (new Rect(word.X, word.Y, word.Width, word.Height).Contains(point))

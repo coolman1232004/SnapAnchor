@@ -194,6 +194,13 @@ public partial class PinnedImageWindow
     private void SelectableText_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (!_textSelectable || sender is not Canvas layer) return;
+        if (e.ClickCount == 2 && _inlineMode == "None" && TitleEditor.Visibility != Visibility.Visible)
+        {
+            e.Handled = true;
+            HideSelectableText();
+            Close();
+            return;
+        }
         var index = HitRecognizedWord(layer, e.GetPosition(layer), false);
         if (index is null)
         {
@@ -207,14 +214,6 @@ public partial class PinnedImageWindow
         }
         layer.Cursor = Cursors.IBeam;
         _textSelectionAnchor = _textSelectionEnd = index;
-        if (e.ClickCount >= 2)
-        {
-            _selectingText = false;
-            UpdateRecognizedTextSelectionVisuals();
-            PositionTextSelectionToolbar(reanchor: _textSelectionToolbarPosition is null);
-            e.Handled = true;
-            return;
-        }
         _selectingText = true;
         _textSelectionToolbarPosition = null;
         TextSelectionToolbar.Visibility = Visibility.Collapsed;

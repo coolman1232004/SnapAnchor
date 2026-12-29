@@ -19,6 +19,7 @@ public partial class JoinReviewWindow : Window
         InitializeComponent();
         DpiLayoutService.Attach(this);
         _capture = capture;
+        Summary.Text = LocalizationService.Format("{0} frames · {1}", capture.FrameCount, LocalizationService.Current(capture.StopReason));
         _trims = capture.Strips!.Select(s => s.Overlap).ToArray();
         Result = capture.Image;
         _refresh.Tick += (_, _) => UpdateImage();

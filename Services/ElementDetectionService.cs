@@ -230,6 +230,45 @@ internal static class ElementDetectionService
         WorkerSignal.Set();
     }
 
+    // Read only the vertical position, on the existing bounded UI Automation worker.
+    // A slow or unsupported provider must never stall a capture.
+    internal static async Task<double?> ScrollPercentAsync(Point point, IntPtr target)
+    {
+        if (target == IntPtr.Zero) return null;
+        var result = new TaskCompletionSource<double?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EnsureWorker();
+        WorkerQueue.Enqueue(() =>
+        {
+            if (result.Task.IsCompleted) return;
+            try
+            {
+                NativeMethods.GetWindowThreadProcessId(target, out var processId);
+                var element = AutomationElement.FromPoint(point);
+                for (int i = 0; i < 10 && element != null && !result.Task.IsCompleted; i++)
+                {
+                    if (element.Current.ProcessId != processId) break;
+                    if (element.TryGetCurrentPattern(ScrollPattern.Pattern, out var pattern) && pattern is ScrollPattern scroll &&
+                        scroll.Current.VerticallyScrollable)
+                    {
+                        var value = scroll.Current.VerticalScrollPercent;
+                        if (value is >= 0 and <= 100)
+                        {
+                            result.TrySetResult(value);
+                            return;
+                        }
+                    }
+                    element = TreeWalker.RawViewWalker.GetParent(element);
+                }
+            }
+            catch (Exception) { /* Some controls disappear as they scroll or reject cross-process queries. */ }
+            finally { result.TrySetResult(null); }
+        });
+        WorkerSignal.Set();
+        if (await Task.WhenAny(result.Task, Task.Delay(160)).ConfigureAwait(false) != result.Task)
+            result.TrySetResult(null);
+        return await result.Task.ConfigureAwait(false);
+    }
+
     private static void EnsureWorker()
     {
         if (_worker is { IsAlive: true }) return;

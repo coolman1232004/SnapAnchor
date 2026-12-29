@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [3.0.2]
+
+- Double-click the image to close a pin, including selectable OCR text, long pins and the image preview in the OCR editor. Drag to select text.
+- Scroll to the end by default, detect short final scrolls and ignore changing values on stationary lists. Review why capture stopped and keep large results in consecutive parts.
+- Includes the 3.0.1 updater fixes. SnapAnchor retries temporary file access failures up to three times, prevents overlapping checks and gives clearer error messages.
+
+## [3.0.1]
+
+- Prevent overlapping update checks from Settings, the tray and scheduled checks.
+- Retry temporarily locked files and Windows access errors up to three times during updates.
+- Distinguish network errors, timeouts, permission issues and files in use. Record failed operations and affected paths in local diagnostic logs.
+
 ## [3.0.0]
 
 - Search workspace and OCR commands with Ctrl+K. Inspect uncertain words with F8, edit masks and preview translated lines over the source image.

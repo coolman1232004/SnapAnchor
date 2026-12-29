@@ -106,8 +106,14 @@ internal static class UpdateUiSmoke
             PrepareOldTarget(successTarget, sourceExe);
             PrepareOldTarget(failureTarget, sourceExe);
 
-            var success = PortableUpdateService.ApplyAsync(new PortableUpdateRequest(
-                int.MaxValue, source, successTarget, Path.Combine(root, "SuccessBackup"), version, "1.0.0")).GetAwaiter().GetResult();
+            Task<PortableUpdateResult> applying;
+            using (File.Open(Path.Combine(successTarget, "old-only.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                applying = PortableUpdateService.ApplyAsync(new PortableUpdateRequest(
+                    int.MaxValue, source, successTarget, Path.Combine(root, "SuccessBackup"), version, "1.0.0"));
+                if (applying.IsCompleted) throw new InvalidOperationException("Locked backup did not wait for release.");
+            }
+            var success = applying.GetAwaiter().GetResult();
             if (!success.Success || !File.Exists(Path.Combine(successTarget, "new-only.txt")) ||
                 File.Exists(Path.Combine(successTarget, "old-only.txt")) ||
                 !File.Exists(Path.Combine(root, "SuccessBackup", "Files", "old-only.txt")))
